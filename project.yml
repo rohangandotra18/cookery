@@ -1,0 +1,155 @@
+name: Pantry
+
+options:
+  bundleIdPrefix: com.aptoswasthy
+  deploymentTarget:
+    iOS: "18.0"
+  xcodeVersion: "27.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+    SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
+    TARGETED_DEVICE_FAMILY: "1"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_PREVIEWS: YES
+    SWIFT_STRICT_CONCURRENCY: targeted
+    ENABLE_TESTABILITY: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    DEAD_CODE_STRIPPING: YES
+    STRING_CATALOG_GENERATE_SYMBOLS: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
+    CLANG_ANALYZER_LOCALIZABILITY_NONLOCALIZED: YES
+    GCC_C_LANGUAGE_STANDARD: gnu17
+    CLANG_CXX_LANGUAGE_STANDARD: gnu++20
+  configs:
+    Release:
+      VALIDATE_PRODUCT: YES
+
+targets:
+  Pantry:
+    type: application
+    # A shared scheme, so `xcodebuild -scheme Pantry ... test` has a test
+    # action. Xcode's implicit scheme for a target does not carry one.
+    scheme:
+      testTargets:
+        - PantryTests
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      # Compiled into the app and the share extension both. One file for the
+      # deep link they exchange means the two cannot drift apart on its shape.
+      - path: Sources/Shared
+      - path: Sources/Pantry
+        excludes:
+          - "**/*.md"
+          - "Config/Secrets.example.swift"
+          # The grocery classifier is retired: recognition moved to the Cookery
+          # Worker (`server/worker/src/scan.js`), so the model, its compiled
+          # form and its training report are all Mac-side artefacts now and
+          # none of them belong in the app. They stay in the repo because
+          # retraining still reads them.
+          - "Resources/GroceryClassifier.mlmodelc"
+          - "Resources/GroceryClassifier.mlmodel"
+          - "Resources/GroceryClassifierMetrics.json"
+    resources:
+      - path: Sources/Pantry/Resources
+        excludes:
+          - "**/*.md"
+          - "Info.plist"
+          - "GroceryClassifier.mlmodelc"
+          - "GroceryClassifier.mlmodel"
+          - "GroceryClassifierMetrics.json"
+    # Household sharing puts the grocery list, the meal plan, the pantry and
+    # the household's favourites in the users' own iCloud through CKShare.
+    # Device builds additionally need the container registered on the signing
+    # team; without the entitlement the app still builds and runs, and the
+    # sharing screen reports itself unavailable.
+    #
+    # `properties:` is not optional here. XcodeGen *generates* the file named by
+    # `path`, so a hand-written entitlements file at that path is overwritten
+    # with an empty `<dict/>` on the next `xcodegen generate` — silently, and
+    # the build still succeeds. The app then ships with no iCloud grant,
+    # `CloudKitEntitlement.isPresent` is false everywhere including on device,
+    # and sharing is stuck reporting "isn't set up in this build" forever.
+    dependencies:
+      - target: ShareExtension
+        embed: true
+    entitlements:
+      path: Config/Pantry.entitlements
+      properties:
+        com.apple.developer.icloud-services:
+          - CloudKit
+        com.apple.developer.icloud-container-identifiers:
+          - iCloud.com.aptoswasthy.cookery
+        # Sign in with Apple. Without this the sheet dies before it opens:
+        # ASAuthorizationController reports error 1000 ("unknown") and the
+        # sign-in button reads as broken. The server verifies the token it
+        # produces against this same bundle id.
+        com.apple.developer.applesignin:
+          - Default
+        # Household nudges. CloudKit generates the push itself from a zone
+        # subscription — there is no server of ours in the path — but the app
+        # still has to be entitled to receive one. `development` is what a
+        # local build wants; a distribution build needs `production`, and
+        # Xcode rewrites it during export, so this value is the debug one on
+        # purpose rather than by omission.
+        aps-environment: development
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.aptoswasthy.cookery
+        PRODUCT_NAME: Cookery
+        INFOPLIST_FILE: Sources/Pantry/Resources/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
+        SWIFT_EMIT_LOC_STRINGS: YES
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
+        DEVELOPMENT_TEAM: 365SMBG6D2
+        CODE_SIGN_IDENTITY: "iPhone Developer"
+  # The share extension: Cookery in the row of apps when somebody taps Share
+  # on a reel or a blog post. It only pulls the URL off the attachment and
+  # hands it to the app on cookery://share — see Sources/ShareExtension.
+  ShareExtension:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: Sources/Shared
+      - path: Sources/ShareExtension
+        excludes:
+          - "Info.plist"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.aptoswasthy.cookery.share
+        PRODUCT_NAME: Save to Cookery
+        INFOPLIST_FILE: Sources/ShareExtension/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1,2"
+        DEVELOPMENT_TEAM: 365SMBG6D2
+        CODE_SIGN_IDENTITY: "iPhone Developer"
+        SKIP_INSTALL: YES
+
+  PantryTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - Tests/PantryTests
+    dependencies:
+      - target: Pantry
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.aptoswasthy.cookery.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+        # XcodeGen derives the test host from the *target* name, which is still
+        # Pantry while the product it builds is Cookery.app. Without these two
+        # the test action fails to launch with "Could not find test host".
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Cookery.app/Cookery"
+        BUNDLE_LOADER: "$(TEST_HOST)"

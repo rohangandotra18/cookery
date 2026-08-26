@@ -1,0 +1,9 @@
+{
+  "classes" : 32,
+  "perClass" : {
+
+  },
+  "testAccuracy" : 99.747474747474755,
+  "trainingAccuracy" : 99.953358208955223,
+  "validationAccuracy" : 100
+}

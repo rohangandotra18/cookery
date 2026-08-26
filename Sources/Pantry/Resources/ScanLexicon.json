@@ -1,0 +1,247 @@
+{
+  "source": "accounts/fireworks/routers/kimi-k2p7-code-fast",
+  "brands": [
+    "365",
+    "annie's",
+    "arnold",
+    "barilla",
+    "best foods",
+    "boar's head",
+    "breyers",
+    "bush's",
+    "campbell",
+    "campbell's",
+    "chobani",
+    "classico",
+    "daisy",
+    "dannon",
+    "dave's killer",
+    "del monte",
+    "fage",
+    "good & gather",
+    "great value",
+    "green giant",
+    "haagen-dazs",
+    "heinz",
+    "hellmann's",
+    "hidden valley",
+    "horizon",
+    "hormel",
+    "jif",
+    "kellogg's",
+    "kirkland",
+    "kraft",
+    "lucerne",
+    "mott's",
+    "mutti",
+    "nabisco",
+    "nature's own",
+    "nestle",
+    "nutella",
+    "o organics",
+    "ocean spray",
+    "organic valley",
+    "oscar mayer",
+    "pepperidge farm",
+    "perdue",
+    "progresso",
+    "rao's",
+    "sara lee",
+    "sargento",
+    "signature select",
+    "silk",
+    "simple truth",
+    "skippy",
+    "smucker's",
+    "specially selected",
+    "tillamook",
+    "trader joe's",
+    "tyson",
+    "welch's",
+    "yoplait"
+  ],
+    "skip": [
+        "best by",
+        "calories",
+        "distributed by",
+        "ingredients",
+        "net wt",
+        "nutrition facts",
+        "per serving",
+        "use by"
+    ],
+  "stores": {
+    "Aldi": [
+      "simply nature",
+      "never any",
+      "specially selected"
+    ],
+    "Costco": [
+      "kirkland"
+    ],
+    "H-E-B": [
+      "h-e-b",
+      "heb"
+    ],
+    "Kroger": [
+      "kroger",
+      "simple truth",
+      "private selection"
+    ],
+    "Publix": [
+      "publix",
+      "greenwise"
+    ],
+    "Safeway": [
+      "safeway",
+      "signature select",
+      "o organics",
+      "lucerne"
+    ],
+    "Target": [
+      "good & gather",
+      "favorite day"
+    ],
+    "Trader Joe's": [
+      "trader joe's"
+    ],
+    "Walmart": [
+      "great value"
+    ],
+    "Whole Foods": [
+      "365"
+    ]
+  },
+  "densities": [
+    {
+      "keys": [
+        "water",
+        "stock",
+        "broth",
+        "juice"
+      ],
+      "g_ml": 1.0
+    },
+    {
+      "keys": [
+        "olive oil",
+        "oil",
+        "vegetable oil"
+      ],
+      "g_ml": 0.91
+    },
+    {
+      "keys": [
+        "butter",
+        "ghee"
+      ],
+      "g_ml": 0.91
+    },
+    {
+      "keys": [
+        "milk"
+      ],
+      "g_ml": 1.03
+    },
+    {
+      "keys": [
+        "cream"
+      ],
+      "g_ml": 0.994
+    },
+    {
+      "keys": [
+        "yogurt",
+        "yoghurt"
+      ],
+      "g_ml": 1.06
+    },
+    {
+      "keys": [
+        "honey"
+      ],
+      "g_ml": 1.42
+    },
+    {
+      "keys": [
+        "maple syrup",
+        "syrup"
+      ],
+      "g_ml": 1.32
+    },
+    {
+      "keys": [
+        "flour"
+      ],
+      "g_ml": 0.53
+    },
+    {
+      "keys": [
+        "sugar"
+      ],
+      "g_ml": 0.85
+    },
+    {
+      "keys": [
+        "brown sugar"
+      ],
+      "g_ml": 0.8
+    },
+    {
+      "keys": [
+        "rice"
+      ],
+      "g_ml": 0.75
+    },
+    {
+      "keys": [
+        "oat",
+        "oats"
+      ],
+      "g_ml": 0.41
+    },
+    {
+      "keys": [
+        "salt"
+      ],
+      "g_ml": 1.2
+    },
+    {
+      "keys": [
+        "peanut butter"
+      ],
+      "g_ml": 1.08
+    },
+    {
+      "keys": [
+        "tomato",
+        "tomato sauce"
+      ],
+      "g_ml": 0.96
+    },
+    {
+      "keys": [
+        "vinegar"
+      ],
+      "g_ml": 1.01
+    },
+    {
+      "keys": [
+        "wine"
+      ],
+      "g_ml": 0.99
+    },
+    {
+      "keys": [
+        "cheese"
+      ],
+      "g_ml": 0.96
+    },
+    {
+      "keys": [
+        "sour cream"
+      ],
+      "g_ml": 1.01
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+name = "cookery-recipes"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+
+# Bind the D1 database created in this account.
+# UUID: 45ec0fe0-673d-4cbd-abd6-30136effdbcb
+[[d1_databases]]
+binding = "DB"
+database_name = "pantry-recipes"
+database_id = "45ec0fe0-673d-4cbd-abd6-30136effdbcb"
+
+# The manufacturers' label text, on its own database.
+#
+# Not a preference: a D1 database is capped at 500 MB on the Workers Free
+# plan, and the recipes, the Open Food Facts catalogue and this together
+# come to about 550 MB. Nothing in src/grocery.js joins across the two —
+# the USDA lookup is an exact hit on `gtin13` and returns an `item_id` the
+# caller hydrates from DB — so splitting them costs a binding and no SQL.
+#
+# `usdaByGTIN` falls back to DB when this binding is absent, so a
+# deployment with one database still works and the tests still run against
+# a single one.
+[[d1_databases]]
+binding = "USDA_DB"
+database_name = "pantry-usda"
+database_id = "547d55e3-d8ee-435b-b34c-5d1b3f448623"
+
+# POST /seed is guarded by the SEED_TOKEN secret and refuses every request
+# while it is unset. Set it once per deployment:
+#   npx wrangler secret put SEED_TOKEN
+
+# Server-side scanning. `env.AI.run(<vision model>)` is what replaced the
+# on-device Vision + CoreML pipeline; see src/scan.js.
+[ai]
+binding = "AI"

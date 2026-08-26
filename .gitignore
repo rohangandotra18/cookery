@@ -1,0 +1,58 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Xcode
+*.xcodeproj/*
+!*.xcodeproj/project.pbxproj
+!*.xcodeproj/xcshareddata/
+!*.xcodeproj/project.xcworkspace/
+xcuserdata/
+DerivedData/
+.DerivedData/
+*.moved-aside
+*.hmap
+*.ipa
+*.xcarchive
+*.dSYM.zip
+*.dSYM
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# Credentials
+.env
+.env.*
+Config/Secrets.xcconfig
+*.p12
+*.mobileprovision
+*.pem
+*.p8
+*.key
+secrets.json
+
+# Logs / Python
+*.log
+__pycache__/
+*.pyc
+
+# Node
+node_modules/
+
+# Cloudflare Wrangler (local state + account info)
+.wrangler/
+.dev.vars
+.dev.vars.*
+
+# Claude Code session history
+.remember/
+
+# Editor / tooling scratch
+.qodo/
+
+# Image datasets (large, not needed to build or review the code)
+training_data/
+eval_data/

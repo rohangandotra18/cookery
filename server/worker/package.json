@@ -1,0 +1,17 @@
+{
+  "name": "cookery-recipes-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "tail": "wrangler tail",
+    "seed:themealdb": "curl -X POST $(wrangler deploy --urls | tail -1)/seed?source=themealdb",
+    "seed:wikibooks": "curl -X POST \"$(wrangler deploy --urls | tail -1)/seed?source=wikibooks&limit=2000\"",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
