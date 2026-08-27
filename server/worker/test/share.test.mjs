@@ -59,6 +59,68 @@ test("a link to a private address is refused", () => {
   assert.equal(safeURL("https://smittenkitchen.com/x").hostname, "smittenkitchen.com");
 });
 
+test("a private address spelled a different way is refused too", () => {
+  // One address has many spellings, and a check written against dotted-quad
+  // waves every other one through. All of these are 127.0.0.1 or
+  // 169.254.169.254 wearing a different hat.
+  for (const url of [
+    "http://2130706433/", // 127.0.0.1 as a single integer
+    "http://0177.0.0.1/", // octal
+    "http://0x7f000001/", // hex
+    "http://127.1/", // inet_aton short form
+    "http://[::ffff:127.0.0.1]/", // IPv4-mapped IPv6
+    "http://2852039166/", // 169.254.169.254, the metadata address
+    "http://0.0.0.0/",
+    "http://[::1]/",
+    "https://100.64.0.1/", // carrier-grade NAT
+  ]) {
+    assert.throws(() => safeURL(url), /cannot be imported/, url);
+  }
+  // And a real host that merely looks numeric is still fine.
+  assert.equal(safeURL("https://8.8.8.8/recipe").hostname, "8.8.8.8");
+  assert.equal(safeURL("https://1.1.1.1/x").hostname, "1.1.1.1");
+});
+
+test("an IPv4-mapped IPv6 literal is read as the address it carries", () => {
+  // `URL` rewrites the last 32 bits of a mapped address as hex, so
+  // `::ffff:169.254.169.254` arrives as `::ffff:a9fe:a9fe`. Matching the text
+  // after the last colon only catches the ones whose final group happens to
+  // spell out in decimal — `7f00:1` looks like the number 1 and refuses,
+  // `a9fe:a9fe` looks like nothing and sailed through to the metadata service.
+  for (const url of [
+    "http://[::ffff:169.254.169.254]/", // -> [::ffff:a9fe:a9fe]
+    "http://[::ffff:172.31.255.1]/", // -> [::ffff:ac1f:ff01]
+    "http://[::ffff:10.255.255.254]/", // -> [::ffff:aff:fffe]
+    "http://[::ffff:192.168.1.1]/",
+    "http://[::ffff:100.64.0.1]/",
+    "http://[::127.0.0.1]/", // IPv4-compatible, the other /96
+    "http://[::]/",
+    "http://[fc00::1]/",
+    "http://[fd12:3456::1]/",
+    "http://[fe80::1]/",
+    "http://[febf::1]/", // top of fe80::/10, which a "starts with fe80" test misses
+  ]) {
+    assert.throws(() => safeURL(url), /cannot be imported/, url);
+  }
+});
+
+test("a public IPv6 host is not refused for the shape of its last group", () => {
+  // The mirror of the test above, and the reason it is a parse and not a
+  // string match: a public address whose final group is all digits is not a
+  // private IPv4 address wearing a hat.
+  for (const url of [
+    "http://[2001:4860:4860::8888]/", // Google public DNS
+    "http://[2606:4700:4700::1111]/", // Cloudflare public DNS
+    "http://[2001:db8::1234]/",
+    "http://[2400:cb00:2048:1::1]/",
+    "http://[2620:fe::9]/",
+    "http://[::ffff:8.8.8.8]/", // mapped, but mapped onto a public address
+    "http://[fec0::1]/", // site-local is deprecated, not private
+  ]) {
+    assert.doesNotThrow(() => safeURL(url), url);
+  }
+});
+
 test("JSON-LD is found however the publisher nested it", () => {
   const plain = `<script type="application/ld+json">{"@type":"Recipe","name":"A"}</script>`;
   const array = `<script type="application/ld+json">[{"@type":"WebPage"},{"@type":"Recipe","name":"B"}]</script>`;

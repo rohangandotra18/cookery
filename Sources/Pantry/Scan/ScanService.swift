@@ -319,27 +319,32 @@ final class ScanService {
   private func uploadPhoto(
     jpeg: Data, mode: Mode, store: String, purchasedAt: Date? = nil
   ) async throws -> Result {
-    var request = try Self.scanRequest(base: base, mode: mode, store: store)
+    var request = try Self.scanRequest(
+      base: base, mode: mode, store: store, token: AccountStore.shared.sessionToken)
     request.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
     request.httpBody = jpeg
     return try await send(request, purchasedAt: purchasedAt)
   }
 
   private func uploadRead(_ read: [FusedItem], store: String) async throws -> Result {
-    var request = try Self.scanRequest(base: base, mode: .shelf, store: store)
+    var request = try Self.scanRequest(
+      base: base, mode: .shelf, store: store, token: AccountStore.shared.sessionToken)
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.httpBody = try JSONEncoder().encode(ReadBody(read: Self.readRows(from: read)))
     return try await send(request, purchasedAt: nil)
   }
 
   private func uploadLines(_ rows: [String], store: String, purchasedAt: Date?) async throws -> Result {
-    var request = try Self.scanRequest(base: base, mode: .receipt, store: store)
+    var request = try Self.scanRequest(
+      base: base, mode: .receipt, store: store, token: AccountStore.shared.sessionToken)
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.httpBody = try JSONEncoder().encode(["lines": rows])
     return try await send(request, purchasedAt: purchasedAt)
   }
 
-  private nonisolated static func scanRequest(base: String, mode: Mode, store: String) throws -> URLRequest {
+  private nonisolated static func scanRequest(
+    base: String, mode: Mode, store: String, token: String?
+  ) throws -> URLRequest {
     guard var components = URLComponents(string: "\(base)/scan") else {
       throw ScanError.unreachable
     }
@@ -349,6 +354,18 @@ final class ScanService {
     guard let url = components.url else { throw ScanError.unreachable }
     var request = URLRequest(url: url)
     request.httpMethod = "POST"
+    // The Worker asks for an account on the paths that call a model, because
+    // those spend its daily neuron budget and the Worker URL is extractable
+    // from this binary. A shelf the phone read itself (`read`) is answered
+    // from the catalogue and needs no token, so a signed-out scan still
+    // works — it is the photo fallback that requires signing in.
+    //
+    // Passed in rather than read here: `AccountStore` is main-actor isolated
+    // and this builder is `nonisolated`, so the callers — which are already
+    // on the actor — do the reading.
+    if let token, !token.isEmpty {
+      request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    }
     return request
   }
 

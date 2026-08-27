@@ -1,5 +1,20 @@
 import Foundation
 
+/// How a cook time is written, in one place.
+///
+/// It used to live on `CatalogRecipe` alone, which is why only one list in the
+/// app ever showed a time: every other list carries a different type, and none
+/// of them had a spelling of their own to fall back on.
+enum RecipeTime {
+  static func label(_ minutes: Int?) -> String? {
+    guard let minutes, minutes > 0 else { return nil }
+    if minutes < 60 { return "\(minutes) min" }
+    let hours = minutes / 60
+    let rest = minutes % 60
+    return rest == 0 ? "\(hours) hr" : "\(hours) hr \(rest) min"
+  }
+}
+
 // MARK: - Wire types
 
 /// One recipe as a listing row. Everything a card shows and nothing more —
@@ -41,13 +56,7 @@ struct CatalogRecipe: Codable, Identifiable, Hashable, Sendable {
   /// is a different kind of trust from "it came with the app".
   var isShared: Bool { origin == "social" }
 
-  var timeLabel: String? {
-    guard let minutes, minutes > 0 else { return nil }
-    if minutes < 60 { return "\(minutes) min" }
-    let hours = minutes / 60
-    let rest = minutes % 60
-    return rest == 0 ? "\(hours) hr" : "\(hours) hr \(rest) min"
-  }
+  var timeLabel: String? { RecipeTime.label(minutes) }
 }
 
 struct CatalogCategory: Codable, Identifiable, Hashable, Sendable {

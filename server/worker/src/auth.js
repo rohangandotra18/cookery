@@ -357,11 +357,14 @@ async function verifyIdentityToken(token, { jwksURL, issuers, audiences }) {
   if (audiences.length && !audience.some((a) => audiences.includes(a))) {
     throw unauthorized("this token was issued for a different app");
   }
+  // Fail closed on a missing or unreadable `exp`, like every other check in
+  // this function. Skipping the comparison for a token that carries no
+  // expiry is not "no opinion" — it is a token that never expires.
+  const expiry = Number(payload.exp);
+  if (!Number.isFinite(expiry)) throw unauthorized("identity token carried no expiry");
   // 60 seconds of slack: phone clocks drift, and rejecting a token that
   // expired half a second ago reads to the user as a broken sign-in button.
-  if (typeof payload.exp === "number" && payload.exp + 60 < now()) {
-    throw unauthorized("identity token has expired");
-  }
+  if (expiry + 60 < now()) throw unauthorized("identity token has expired");
   return payload;
 }
 
@@ -403,9 +406,13 @@ async function verifyGoogle(env, idToken) {
  *      link the provider to it.
  *   3. Otherwise, a new account.
  *
- * Step 2 requires `email_verified` on the existing row. Without that check
- * an attacker could sign up with somebody's address, never confirm it, and
- * silently inherit the account the moment its real owner used Google.
+ * Step 2 requires `email_verified` on *both* sides. On the existing row,
+ * because otherwise an attacker could sign up with somebody's address, never
+ * confirm it, and silently inherit the account the moment its real owner
+ * used Google. And on the provider's own claim, because Google issues
+ * tokens with `email_verified: false` for accounts on unverified domains —
+ * one of those must not be enough to walk into the confirmed account that
+ * already owns the address.
  */
 async function signInWithProvider(env, provider, payload, { name, device }) {
   const subject = String(payload.sub || "");
@@ -424,14 +431,21 @@ async function signInWithProvider(env, provider, payload, { name, device }) {
 
   if (!userId) {
     const byEmail = email ? await userByEmail(env, email) : null;
-    if (byEmail && byEmail.email_verified) {
-      userId = byEmail.id;
-    } else if (byEmail) {
-      // An unconfirmed account on this address. The provider has verified
-      // the address itself, so it is safe to take it over — and refusing
-      // would leave the real owner permanently locked out by somebody
-      // else's abandoned signup.
-      if (!providerVerified) throw conflict("that email already has an unconfirmed account");
+    if (byEmail) {
+      // Joining an account that already exists on this address — confirmed
+      // or not — needs the provider to vouch for the address itself. The
+      // confirmed case is the one worth guarding hardest: it is the account
+      // with the ratings, the households and the shared recipes in it.
+      if (!providerVerified) {
+        throw conflict(
+          byEmail.email_verified
+            ? "that email already has an account; sign in to it first"
+            : "that email already has an unconfirmed account",
+        );
+      }
+      // An unconfirmed account here is safe to take over, and refusing would
+      // leave the real owner permanently locked out by somebody else's
+      // abandoned signup.
       userId = byEmail.id;
     } else {
       if (!email) throw bad("this sign-in did not share an email address");
@@ -526,7 +540,26 @@ export async function requireVerifiedUser(request, env) {
 // Routes
 // ---------------------------------------------------------------------
 
-function verifiedPage(title, message) {
+/**
+ * Escape text for an HTML body or a double-quoted attribute.
+ *
+ * These pages are served as text/html to a browser, from a link people tap
+ * out of their inbox, and one of the callers below passes an error message.
+ * Nothing hostile reaches them today, but interpolating unescaped is the
+ * kind of thing that stays correct only until the next message is added.
+ */
+function escapeHTML(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function verifiedPage(rawTitle, rawMessage) {
+  const title = escapeHTML(rawTitle);
+  const message = escapeHTML(rawMessage);
   return new Response(
     `<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -541,6 +574,74 @@ h1 { font-size: 1.4rem; margin: 0 0 .5rem; }
 p { margin: 0; opacity: .75; }
 </style></head>
 <body><main><h1>${title}</h1><p>${message}</p></main></body></html>`,
+    { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } },
+  );
+}
+
+/**
+ * The page behind the link in the password-reset mail.
+ *
+ * Deliberately the same shape as `verifiedPage`: one self-contained
+ * document, no assets to fetch. The form posts to /auth/password/reset,
+ * which is the same endpoint the app calls, so there is one reset path and
+ * not two. The token is escaped into the value attribute rather than
+ * trusted — it arrives from the query string.
+ */
+function resetPage(rawToken) {
+  const token = escapeHTML(rawToken);
+  return new Response(
+    `<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Set a new Cookery password</title>
+<style>
+:root { color-scheme: light dark; }
+body { font: 17px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+       margin: 0; min-height: 100vh; display: grid; place-items: center;
+       padding: 24px; background: Canvas; color: CanvasText; }
+main { max-width: 26rem; width: 100%; text-align: center; }
+h1 { font-size: 1.4rem; margin: 0 0 1rem; }
+input, button { font: inherit; width: 100%; box-sizing: border-box;
+                padding: .6rem .7rem; margin: .3rem 0; border-radius: .5rem;
+                border: 1px solid GrayText; background: Field; color: FieldText; }
+button { background: AccentColor; color: AccentColorText; border: none; margin-top: .8rem; }
+p { margin: .8rem 0 0; opacity: .75; }
+</style></head>
+<body><main>
+<h1>Set a new password</h1>
+<form id="f">
+<input type="password" id="p" autocomplete="new-password" placeholder="New password" required minlength="${MIN_PASSWORD}" maxlength="${MAX_PASSWORD}">
+<button type="submit">Save</button>
+</form>
+<p id="m">At least ${MIN_PASSWORD} characters. The link works once.</p>
+</main>
+<script data-token="${token}">
+// Read from an escaped attribute rather than interpolated into the script
+// body: the token comes off the query string, and inside a <script> it
+// would be code rather than text.
+const token = document.currentScript.dataset.token;
+document.getElementById("f").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const note = document.getElementById("m");
+  note.textContent = "Saving…";
+  try {
+    const response = await fetch("/auth/password/reset", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token, password: document.getElementById("p").value }),
+    });
+    const data = await response.json();
+    if (response.ok) {
+      document.getElementById("f").remove();
+      note.textContent = "Password changed. You can sign in to Cookery now.";
+    } else {
+      note.textContent = data.error || "That did not work. Ask Cookery for a new link.";
+    }
+  } catch {
+    note.textContent = "Could not reach Cookery. Try again in a moment.";
+  }
+});
+</script>
+</body></html>`,
     { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } },
   );
 }
@@ -655,6 +756,17 @@ export async function handleAuth(request, env, path) {
     return { status: 200, body: { sent: true, ...verification } };
   }
 
+  // --- the page the reset mail links to --------------------------------
+  //
+  // `sendPasswordReset` has always pointed at /auth/reset, and until this
+  // route existed that link answered `{"error":"not_found"}` with a 404 —
+  // so the mail was sent, the token was valid, and there was nowhere to
+  // spend it. The tests never caught it because they POST the token to
+  // /auth/password/reset directly, which is what this form does too.
+  if (path === "/auth/reset" && method === "GET") {
+    return { raw: resetPage(url.searchParams.get("token") || "") };
+  }
+
   // --- password reset --------------------------------------------------
   if (path === "/auth/password/forgot" && method === "POST") {
     const body = await readJSON(request);
@@ -672,10 +784,14 @@ export async function handleAuth(request, env, path) {
       name: user.display_name,
       token,
     });
-    return {
-      status: 200,
-      body: { sent: true, provider: result.provider, resetToken: deliverable(env) ? undefined : token },
-    };
+    // Byte-for-byte the answer an unknown address gets above. `provider` was
+    // present only when the address was registered, which made the response
+    // shape an account-enumeration oracle — the exact thing
+    // `/auth/verify/resend` goes out of its way to avoid. In 'log' mode the
+    // token still comes back, on the same `deliverable()` gate that governs
+    // every other token echo here.
+    if (deliverable(env)) return { status: 200, body: { sent: true } };
+    return { status: 200, body: { sent: true, provider: result.provider, resetToken: token } };
   }
 
   if (path === "/auth/password/reset" && method === "POST") {
@@ -750,10 +866,16 @@ export async function handleAuth(request, env, path) {
   if (path === "/auth/me" && (method === "PATCH" || method === "PUT")) {
     const user = await requireUser(request, env);
     const body = await readJSON(request);
-    const name = String(body.name ?? "").trim().slice(0, 80);
-    await env.DB.prepare(`UPDATE users SET display_name = ?, updated_at = ? WHERE id = ?`)
-      .bind(name, now(), user.id)
-      .run();
+    // A PATCH that does not mention the name leaves the name alone. Coercing
+    // an absent field to "" and writing it meant `PATCH {}` erased the
+    // display name — and `readJSON` answers an unparseable body with `{}`,
+    // so a malformed request erased it too, silently and with a 200.
+    if (body.name !== undefined) {
+      const name = String(body.name ?? "").trim().slice(0, 80);
+      await env.DB.prepare(`UPDATE users SET display_name = ?, updated_at = ? WHERE id = ?`)
+        .bind(name, now(), user.id)
+        .run();
+    }
     return { status: 200, body: { user: publicUser(await userById(env, user.id)) } };
   }
 

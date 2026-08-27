@@ -4,7 +4,7 @@ import SwiftUI
 ///
 /// Proportions are fractions of the square's side, measured off the icon artwork.
 struct PantryMark: View {
-  var color: Color = Theme.terracotta
+  var color: Color = Theme.olive
 
   var body: some View {
     Canvas { context, size in

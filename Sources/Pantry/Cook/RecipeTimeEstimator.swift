@@ -23,18 +23,24 @@ struct TimeEstimate: Equatable, Sendable {
   /// Steps we could not find a number in.
   var untimedStepCount: Int
 
+  /// True when the total is the recipe's own stated time rather than a parse
+  /// of its prose. The UI stops calling it a guess when this is set.
+  var isStated = false
+
   /// True when the prose gave us almost nothing and the total is mostly
   /// house guesses. The UI leans on this to soften the wording.
   var isRough: Bool {
-    steps.isEmpty || untimedStepCount * 2 > steps.count
+    if isStated { return false }
+    return steps.isEmpty || untimedStepCount * 2 > steps.count
   }
 }
 
 /// Derives a nominal cook time from instruction prose.
 ///
 /// **This is a guess, and it is worth being clear about how rough a guess.**
-/// The recipe corpus has no cook-time field at all — `RecipeDetail` is name,
-/// category, area, instructions and ingredients — so the only evidence is
+/// Where a recipe states its own time, `reconciled(_:statedTotal:)` uses that
+/// instead and marks the estimate `isStated`. Most do not — the corpus carried
+/// no time at all until the server backfill — so the usual evidence is
 /// sentences written for humans. "Simmer for 20 minutes" is a fact; "cook until
 /// golden" is not, and no amount of parsing turns it into one.
 ///
@@ -54,10 +60,85 @@ enum RecipeTimeEstimator {
   static let untimedPrepMinutes = 4
   static let untimedOtherMinutes = 2
 
+  /// The most instructions one step is billed the untimed allowance for.
+  ///
+  /// `RecipeDetail.steps` merges sentences into steps of about 180 characters,
+  /// so one card is routinely three or four things to do. A flat allowance per
+  /// step meant a five-sentence prep paragraph cost four minutes while the
+  /// same five sentences on their own lines cost twenty — identical work,
+  /// priced by where the source happened to put its line breaks. The cap stops
+  /// a long paragraph running away in the other direction.
+  static let maxUntimedInstructions = 4
+
+  /// How many separate instructions one step holds.
+  ///
+  /// Counted on the raw text, before `flatten` turns sentence periods into
+  /// tokens — the same decimal-safe break `PrepLead.clauses(of:)` makes, so
+  /// "1.5 hours" is one instruction and not two. Fragments under twelve
+  /// characters are list numbers and abbreviations ("1.", "Mrs."), not
+  /// instructions; `RecipeDetail.sentenceSteps` makes the same judgement with
+  /// its own length floor.
+  static func instructionCount(in raw: String) -> Int {
+    let broken = raw.replacingOccurrences(
+      of: "(?<![0-9])\\.|\\.(?![0-9])|[!?;]", with: "\n", options: .regularExpression)
+    let count = broken
+      .split(separator: "\n")
+      .filter { $0.trimmingCharacters(in: .whitespacesAndNewlines).count >= 12 }
+      .count
+    return max(1, min(maxUntimedInstructions, count))
+  }
+
   // MARK: - Public
 
   static func nominalMinutes(for detail: RecipeDetail) -> TimeEstimate {
-    nominalMinutes(steps: detail.steps)
+    reconciled(nominalMinutes(steps: detail.steps), statedTotal: detail.minutes)
+  }
+
+  /// Fits the parsed breakdown to the recipe's own total.
+  ///
+  /// `RecipeDetail.minutes` was decoded, stored and then read by nothing at
+  /// all. That is the reason a recipe card said "35 min" and the screen it
+  /// opened said "About 62 min": the card showed the recipe's own figure and
+  /// the screen showed this file's guess at it, and neither knew about the
+  /// other. The recipe's own figure wins, because it is the one the rest of
+  /// the app already shows.
+  ///
+  /// Two things it will not do. A step that names a number in its own prose
+  /// keeps that number — the guided cook puts a timer on it, and a timer that
+  /// disagrees with the sentence beside it is worse than no timer. And a
+  /// recipe whose prose found real waiting is left alone: a stated total
+  /// almost never counts the overnight marinade, so taking it would turn
+  /// "about 8 hours, 20 minutes of it hands-on" into "about 45 minutes, none
+  /// of it hands-on".
+  static func reconciled(_ parsed: TimeEstimate, statedTotal: Int?) -> TimeEstimate {
+    guard let stated = statedTotal, stated > 0, stated != parsed.totalMinutes,
+      parsed.unattendedMinutes == 0
+    else { return parsed }
+    var out = parsed
+    out.totalMinutes = stated
+    out.isStated = true
+    let timed = parsed.steps.filter(\.isTimed).reduce(0) { $0 + $1.minutes }
+    let guesses = parsed.steps.filter { !$0.isTimed }
+    let budget = stated - timed
+    // The slack lands on the steps that were house guesses, so the breakdown
+    // still adds up to the headline. When there is no slack to spread the
+    // header is the recipe's word and the steps stay this file's guess —
+    // saying so is better than inventing a distribution.
+    guard !guesses.isEmpty, budget >= guesses.count else {
+      out.activeMinutes = stated
+      return out
+    }
+    let each = budget / guesses.count
+    var remainder = budget % guesses.count
+    out.steps = parsed.steps.map { step in
+      guard !step.isTimed else { return step }
+      var spread = step
+      spread.minutes = each + (remainder > 0 ? 1 : 0)
+      if remainder > 0 { remainder -= 1 }
+      return spread
+    }
+    out.activeMinutes = stated
+    return out
   }
 
   static func nominalMinutes(steps: [String]) -> TimeEstimate {
@@ -66,15 +147,18 @@ enum RecipeTimeEstimator {
       let text = flatten(raw)
       // `flatten` space-pads its result, so a blank line comes back as two
       // spaces — emptiness has to be tested on the content, or the blank step
-      // is kept and billed the untimed allowance.
-      guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
+      // is kept and billed the untimed allowance. Tested on the alphanumerics
+      // rather than on whitespace, because a sentence stop now survives
+      // flattening: a step of "." would otherwise read as content.
+      guard text.rangeOfCharacter(from: .alphanumerics) != nil else { continue }
       let parsed = duration(in: text)
-      let unattended = isUnattended(text, minutes: parsed)
+      let unattended = isUnattended(raw, flattened: text, minutes: parsed)
       let minutes: Int
       if let parsed {
         minutes = max(1, Int(parsed.rounded()))
       } else {
-        minutes = isPrep(text) ? untimedPrepMinutes : untimedOtherMinutes
+        let per = isPrep(text) ? untimedPrepMinutes : untimedOtherMinutes
+        minutes = per * instructionCount(in: raw)
       }
       estimates.append(
         StepTimeEstimate(
@@ -161,7 +245,10 @@ enum RecipeTimeEstimator {
     // being planned, timed and learned from as two hours.
     for value in matches(
       &text,
-      pattern: "([0-9]+) *(?:hours?|hrs?) *(?:and +)?([0-9]+) *(?:minutes?|mins?)",
+      // `(?<![0-9.])` so the pattern cannot start inside a decimal. Without it
+      // "boil 1.5 hours 10 minutes in" matched at the "5" and read five hours
+      // ten minutes — 310 minutes for a ninety-minute boil.
+      pattern: "(?<![0-9.])([0-9]+) *(?:hours?|hrs?) *(?:and +)?([0-9]+) *(?:minutes?|mins?)",
       transform: { groups in
         guard let hours = Double(groups[1]), let mins = Double(groups[2]) else { return nil }
         return hours * 60 + mins
@@ -305,7 +392,91 @@ enum RecipeTimeEstimator {
     "garnish", "serve", "pour", "measure", "wash", "rinse", "trim",
   ]
 
-  private static func isUnattended(_ text: String, minutes: Double?) -> Bool {
+  /// Filler that carries no instruction of its own: "about 20 minutes" is the
+  /// tail of the clause before it, not a clause.
+  private static let clauseFiller: Set<String> = [
+    "about", "around", "approximately", "roughly", "at", "least", "up", "to",
+    "or", "so", "a", "an", "the", "for", "another", "further", "more", "then",
+    "and", "plus", "extra", "longer", "of", "in", "-",
+  ]
+
+  /// True when a clause is nothing but a duration and filler.
+  private static func isBareDuration(_ clause: String) -> Bool {
+    let words = clause.split(separator: " ").map(String.init)
+    guard !words.isEmpty else { return false }
+    var sawDuration = false
+    for word in words {
+      if word.first?.isNumber == true { continue }
+      if ["minute", "minutes", "min", "mins", "hour", "hours", "hr", "hrs"].contains(word) {
+        sawDuration = true
+        continue
+      }
+      if clauseFiller.contains(word) { continue }
+      return false
+    }
+    return sawDuration
+  }
+
+  /// One step split at its clause and sentence breaks.
+  ///
+  /// Split on the RAW text, before `flatten` folds commas away, and flattened
+  /// one clause at a time — `flatten` pads what it is given, and every
+  /// `word`/`phrase` test needs that padding at both ends.
+  ///
+  /// Not split on "until" or "before": `unattendedPhrases` contains "leave
+  /// until", "rest until" and "stand until", and breaking there would destroy
+  /// the phrases this exists to read correctly.
+  static func clauses(of raw: String) -> [String] {
+    let stopped = raw.replacingOccurrences(
+      of: "(?<![0-9])\\.|\\.(?![0-9])", with: ";", options: .regularExpression)
+    // "and" and "then" join two actions as often as a comma does: "fry for 10
+    // minutes and set aside".
+    let joined = stopped.replacingOccurrences(
+      of: "(?i)\\b(?:and then|then|and)\\b", with: ";", options: .regularExpression)
+    let pieces = joined
+      .split(whereSeparator: { $0 == "," || $0 == ";" || $0 == "\n" })
+      .map { flatten(String($0)) }
+      .filter { $0.rangeOfCharacter(from: .alphanumerics) != nil }
+    // Recipes routinely park the duration in a trailing fragment — "leave
+    // until doubled in size, about 1 hour". Split alone, that fragment loses
+    // the word that says what kind of wait it is, so it merges back.
+    var merged: [String] = []
+    for piece in pieces {
+      if isBareDuration(piece), let last = merged.last {
+        merged[merged.count - 1] = flatten(last + " " + piece)
+      } else {
+        merged.append(piece)
+      }
+    }
+    return merged
+  }
+
+  /// Whether the clock runs without you.
+  ///
+  /// Judged on the clause the duration actually came from, not on the whole
+  /// step. A step is routinely several sentences — `RecipeDetail.steps` packs
+  /// them to about 180 characters on purpose — and asking the whole step meant
+  /// one trailing waiting word took the entire step off the hands-on total.
+  /// "Fry the onions for 10 minutes, then set aside" is ten minutes of frying;
+  /// it used to report zero minutes hands-on, because setting something aside
+  /// is unattended and takes no time at all.
+  private static func isUnattended(_ raw: String, flattened text: String, minutes: Double?) -> Bool {
+    let pieces = clauses(of: raw)
+    // One clause, or none we could split out: the old whole-step test is the
+    // right answer and the only one available.
+    guard pieces.count > 1 else { return isUnattended(clause: text, minutes: minutes) }
+    // The clause carrying the step's duration is the one that decides. A step
+    // with no duration falls back to "does any clause say to walk away".
+    if let minutes {
+      for piece in pieces {
+        guard let own = duration(in: piece), abs(own - minutes) < 0.5 else { continue }
+        return isUnattended(clause: piece, minutes: own)
+      }
+    }
+    return pieces.contains { isUnattended(clause: $0, minutes: nil) }
+  }
+
+  private static func isUnattended(clause text: String, minutes: Double?) -> Bool {
     if unattendedWords.contains(where: { word(text, $0) }) { return true }
     if unattendedPhrases.contains(where: { phrase(text, $0) }) { return true }
     guard let minutes, minutes >= 15 else { return false }
@@ -331,17 +502,23 @@ enum RecipeTimeEstimator {
   /// and dashes survive because the durations are made of them ("1/2 hour",
   /// "10-12 minutes").
   ///
-  /// A decimal point survives; a full stop does not. That distinction is
-  /// load-bearing: "leave overnight." with the sentence's period still attached
-  /// fails a `(^| )overnight($| )` boundary test, and the whole step silently
-  /// becomes untimed. Numeric patterns never noticed because they match the
-  /// unit word before the period, which is exactly why this was worth a test.
+  /// A decimal point stays attached to its digits; a sentence stop becomes a
+  /// token of its own. Both halves of that are load-bearing.
+  ///
+  /// The stop has to stop being part of the word, or "leave overnight." with
+  /// its period still attached fails a `(^| )overnight($| )` boundary test and
+  /// the whole step silently becomes untimed. But it cannot vanish either: it
+  /// used to be replaced with a plain space, which glued two sentences into
+  /// one and let the "N hours M minutes" pattern read straight across the
+  /// break. "Bake for 1 hour. 30 minutes in, cover with foil." became
+  /// " bake for 1 hour 30 minutes in cover with foil " and was reported as a
+  /// ninety-minute bake — presented as a measured time, not a guess.
   static func flatten(_ raw: String) -> String {
     let folded = raw.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
       .replacingOccurrences(of: "\u{2013}", with: "-")
       .replacingOccurrences(of: "\u{2014}", with: "-")
     let withoutSentencePeriods = folded.replacingOccurrences(
-      of: "(?<![0-9])\\.|\\.(?![0-9])", with: " ", options: .regularExpression)
+      of: "(?<![0-9])\\.|\\.(?![0-9])", with: " . ", options: .regularExpression)
     let flattened = withoutSentencePeriods.replacingOccurrences(
       of: "[^a-z0-9'./ -]+", with: " ", options: .regularExpression)
     let collapsed = flattened.replacingOccurrences(

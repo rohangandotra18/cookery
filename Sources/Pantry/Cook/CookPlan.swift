@@ -165,6 +165,17 @@ struct CookPlan: Equatable, Sendable {
     let servings = max(1, min(24, servings))
     let scale = Double(servings) / detail.baseServings
     let nominal = RecipeTimeEstimator.nominalMinutes(for: detail)
+    /// Raw step index -> its slot in `steps`.
+    ///
+    /// The estimator drops a step with no words in it — a "* * *" separator
+    /// out of a scraped page is a line to `RecipeDetail.steps` and nothing at
+    /// all once flattened — so `nominal.steps` has holes in its indices.
+    /// `PlanStep.index` is the number every screen and every spoken sentence
+    /// counts with, so it is renumbered densely below and everything keyed off
+    /// the raw index is translated through here. Without it "Step 3 of 5"
+    /// named the wrong step, and the coach's per-step lookups missed.
+    var slot: [Int: Int] = [:]
+    for (position, estimate) in nominal.steps.enumerated() { slot[estimate.index] = position }
     let requirements = UtensilExtractor.required(from: detail)
 
     // MARK: equipment
@@ -241,7 +252,7 @@ struct CookPlan: Equatable, Sendable {
 
     // MARK: batching
     let batches = batchNotes(
-      equipment: equipment, mise: mise, steps: nominal.steps, requirements: requirements)
+      equipment: equipment, mise: mise, slots: slot, requirements: requirements)
     for note in batches {
       // First wins, because `batchNotes` returns the tightest constraint first.
       // Assigning unconditionally let the *least* constraining vessel have the
@@ -260,20 +271,24 @@ struct CookPlan: Equatable, Sendable {
     for requirement in requirements {
       stepUtensils[requirement.stepIndex, default: []].append(requirement.utensil)
     }
-    let steps = nominal.steps.map { estimate in
+    let steps = nominal.steps.enumerated().map { position, estimate in
       PlanStep(
-        index: estimate.index,
+        index: position,
         text: estimate.text,
         minutes: estimate.minutes,
         isTimed: estimate.isTimed,
         isUnattended: estimate.isUnattended,
+        // `stepUtensils` is keyed by the raw index the extractor used; the
+        // slot map above is what translates.
         utensils: stepUtensils[estimate.index] ?? []
       )
     }
 
     // MARK: time
+    // The personal factor applies to the work, not to the wait — see
+    // `CookTimingProfile.adjustedMinutes(for:recipeID:category:)`.
     let adjustment = timing.adjustedMinutes(
-      nominal: nominal.totalMinutes, recipeID: detail.id, category: detail.category)
+      for: nominal, recipeID: detail.id, category: detail.category)
     // Substituted equipment stretches the clock, and so does every extra batch:
     // a second sear is a second sear. Both are priced at the step that actually
     // needs the vessel rather than at some fraction of the whole cook — a
@@ -287,13 +302,15 @@ struct CookPlan: Equatable, Sendable {
     }
     var extraToolMinutes = 0.0
     for cost in substitutionCosts {
-      let stepMinutes = Double(steps.first { $0.index == cost.stepIndex }?.minutes ?? 0)
+      let stepMinutes = Double(steps.first { $0.index == slot[cost.stepIndex] }?.minutes ?? 0)
       extraToolMinutes += (min(3.0, max(0.5, cost.factor)) - 1) * stepMinutes
     }
     let total = max(
       1, Int((Double(adjustment.minutes) + extraToolMinutes).rounded()) + extraBatchMinutes)
     // The unattended half does not stretch — an oven does not care whose pan it
-    // is — so every added minute lands on the active side.
+    // is, and neither does a marinade — so every added minute lands on the
+    // active side. `adjustment.minutes` already carries the waiting through
+    // untouched, so this is the same figure the estimator found.
     let unattended = min(nominal.unattendedMinutes, total)
 
     // MARK: warnings
@@ -338,8 +355,17 @@ struct CookPlan: Equatable, Sendable {
   /// skillet, it will grey and weep — so the load is the largest single
   /// ingredient. For a pot the constraint is total volume, so the load is
   /// everything that converts to grams.
+  /// `slots` maps a raw step index to its position in `CookPlan.steps`, which
+  /// is what `stepIndex` has to be for the note to land on the right card.
+  ///
+  /// One vessel decides the batching, never the sum of two. That is the whole
+  /// reason a kitchen with a 10" and a 12" skillet is planned around the 12":
+  /// `CookPlan.build` prices every extra batch as a whole extra step, on the
+  /// understanding that the cook does them one after another. Summing two pans
+  /// would delete the batch note *and* its minutes, on an assumption nothing
+  /// in the recipe's own text supports.
   static func batchNotes(
-    equipment: [EquipmentLine], mise: [MiseLine], steps: [StepTimeEstimate],
+    equipment: [EquipmentLine], mise: [MiseLine], slots: [Int: Int],
     requirements: [RequiredUtensil]
   ) -> [BatchNote] {
     var notes: [BatchNote] = []
@@ -401,7 +427,7 @@ struct CookPlan: Equatable, Sendable {
           totalGrams: candidate.grams,
           perBatchGrams: candidate.grams / Double(batches),
           batches: batches,
-          stepIndex: line.requirement.stepIndex
+          stepIndex: slots[line.requirement.stepIndex] ?? 0
         ))
     }
     // One note per vessel is plenty; the tightest constraint first.

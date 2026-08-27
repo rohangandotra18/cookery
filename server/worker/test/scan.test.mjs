@@ -517,3 +517,41 @@ test("read rows come back in the order the shelf was read", async () => {
     ["Top Left", "Top Right", "Bottom Left", "Bottom Right"]
   );
 });
+
+// --- who may spend the deployment's neurons ---------------------------
+
+test("a signed-out photo scan is refused before any model runs", async () => {
+  // The Worker URL ships inside the app binary, so an ungated model call is
+  // anybody's to spend — and once the day's neurons are gone every real
+  // scan answers `vision_unavailable`. The router supplies `viewer`; these
+  // other tests pass none and stay ungated, because what they exercise is
+  // the parsing, against an `env` with no DB to look a session up in.
+  const calls = [];
+  const env = { AI: { run: async (model) => { calls.push(model); return {}; } } };
+  const result = await handleScan(readRequest({ image: "AAAA" }), env, {
+    viewer: async () => null,
+  });
+  assert.equal(result.status, 401);
+  assert.equal(result.body.error, "sign_in_required");
+  assert.equal(calls.length, 0);
+});
+
+test("a signed-in photo scan is let through", async () => {
+  const env = { AI: { run: async () => ({ response: '{"items":[]}' }) } };
+  const result = await handleScan(readRequest({ image: "AAAA" }), env, {
+    viewer: async () => ({ id: "u_1" }),
+  });
+  assert.notEqual(result.status, 401);
+});
+
+test("a phone-read shelf still scans signed out", async () => {
+  // It costs no neurons, so it is not gated — a signed-out shelf scan, and a
+  // deployment with the day's budget spent, both keep working.
+  const result = await handleScan(
+    readRequest({ read: [{ labelText: "Barilla Penne" }] }),
+    {},
+    { viewer: async () => null },
+  );
+  assert.equal(result.status, 200);
+  assert.equal(result.body.items[0].labelText, "Barilla Penne");
+});

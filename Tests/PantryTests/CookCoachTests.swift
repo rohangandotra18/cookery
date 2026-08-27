@@ -11,7 +11,8 @@ private func recipe(
   name: String = "Test Dish",
   category: String = "Chicken",
   instructions: [String],
-  ingredients: [(String, String)] = []
+  ingredients: [(String, String)] = [],
+  minutes: Int? = nil
 ) -> RecipeDetail {
   RecipeDetail(
     id: id,
@@ -22,7 +23,8 @@ private func recipe(
     thumbnailURL: nil,
     youtubeURL: nil,
     tags: [],
-    ingredients: ingredients.map { RecipeIngredient(name: $0.0, measure: $0.1) }
+    ingredients: ingredients.map { RecipeIngredient(name: $0.0, measure: $0.1) },
+    minutes: minutes
   )
 }
 
@@ -421,6 +423,83 @@ struct RecipeTimeEstimatorTests {
     #expect(estimate.totalMinutes > 0)
     #expect(estimate.isRough)
   }
+
+  /// A sentence stop used to be flattened to a plain space, which glued two
+  /// sentences into one and let the "N hours M minutes" pattern read straight
+  /// across the break — and it reported the result as a measured time.
+  @Test func aCompoundDurationDoesNotCrossASentenceStop() {
+    #expect(minutes("Bake for 1 hour. 30 minutes in, cover with foil.") == 60)
+    #expect(minutes("Roast for 2 hours. 15 minutes before the end, add the potatoes.") == 120)
+    // A decimal is not the start of a compound: "1.5 hours 10 minutes in"
+    // matched at the "5" and reported 310 minutes for a ninety-minute boil.
+    #expect(minutes("Boil 1.5 hours 10 minutes in, skim.") == 90)
+  }
+
+  @Test func aPunctuationOnlyStepIsNotAStep() {
+    #expect(RecipeTimeEstimator.nominalMinutes(steps: ["."]).steps.isEmpty)
+    #expect(RecipeTimeEstimator.nominalMinutes(steps: ["***"]).steps.isEmpty)
+  }
+
+  /// The untimed allowance used to be flat per step, so the same knife work
+  /// cost four minutes or twenty depending only on where the source put its
+  /// line breaks.
+  @Test func theUntimedAllowanceFollowsHowMuchIsInTheStep() {
+    let split = RecipeTimeEstimator.nominalMinutes(steps: [
+      "Chop the onions.", "Slice the peppers.", "Dice the carrots.", "Mince the garlic.",
+    ])
+    let merged = RecipeTimeEstimator.nominalMinutes(steps: [
+      "Chop the onions. Slice the peppers. Dice the carrots. Mince the garlic.",
+    ])
+    #expect(split.totalMinutes == 16)
+    #expect(merged.totalMinutes == 16)
+    // A decimal is not a sentence break: this is one instruction, not two.
+    #expect(
+      RecipeTimeEstimator.nominalMinutes(
+        steps: ["Roll the dough to 0.5 cm thick and cut into rounds."]
+      ).totalMinutes == RecipeTimeEstimator.untimedPrepMinutes)
+  }
+
+  /// Unattended is judged on the clause the duration came from, not on the
+  /// whole step. One trailing waiting word used to take the entire step off
+  /// the hands-on total.
+  @Test func oneWaitingWordDoesNotMakeTheWholeStepHandsOff() {
+    let frying = RecipeTimeEstimator.nominalMinutes(
+      steps: ["Fry the onions for 10 minutes, then set aside."])
+    #expect(frying.steps.first?.isUnattended == false)
+    #expect(frying.activeMinutes == 10)
+
+    let whisking = RecipeTimeEstimator.nominalMinutes(
+      steps: ["Whisk the cream for 5 minutes and chill."])
+    #expect(whisking.activeMinutes == 5)
+
+    // The genuine waits still read as waits, including when the duration sits
+    // in a trailing fragment of its own.
+    let proving = RecipeTimeEstimator.nominalMinutes(
+      steps: ["Leave until doubled in size, about 1 hour."])
+    #expect(proving.steps.first?.isUnattended == true)
+    #expect(proving.activeMinutes == 0)
+  }
+
+  /// `RecipeDetail.minutes` was decoded and then read by nothing at all, which
+  /// is why a card said "35 min" and the screen it opened said "About 62 min".
+  @Test func theRecipesOwnStatedTimeWins() {
+    let stated = RecipeTimeEstimator.nominalMinutes(
+      for: recipe(instructions: ["Mix.", "Cook until done.", "Serve."], minutes: 45))
+    #expect(stated.totalMinutes == 45)
+    #expect(stated.isStated)
+    #expect(!stated.isRough, "the recipe's own figure is not a guess")
+    #expect(stated.steps.reduce(0) { $0 + $1.minutes } == 45, "the breakdown adds up to it")
+  }
+
+  /// A stated total almost never counts the overnight soak, so taking it would
+  /// turn an eight-hour marinade into a forty-five minute dinner.
+  @Test func aStatedTimeDoesNotSwallowAnOvernightWait() {
+    let marinade = RecipeTimeEstimator.nominalMinutes(
+      for: recipe(
+        instructions: ["Marinate overnight.", "Grill for 10 minutes."], minutes: 45))
+    #expect(marinade.totalMinutes == RecipeTimeEstimator.overnightMinutes + 10)
+    #expect(!marinade.isStated)
+  }
 }
 
 // MARK: - Learned timing
@@ -602,6 +681,42 @@ struct CookPlanTests {
   /// The implied pot resolves to the roomiest thing that does the job. Reading
   /// it as the 2 L saucepan told a kitchen that owns a 6 L stockpot to cook the
   /// stew twice, and doubled the quoted time to go with it.
+  /// The personal factor stretches the work, not the wait.
+  ///
+  /// It used to multiply the whole nominal total, so a cook who is 30% slower
+  /// with a knife was told their eight-hour overnight soak would take ten and
+  /// a half hours.
+  @Test func aSlowCookDoesNotSlowDownTheMarinade() {
+    var profile = CookTimingProfile()
+    // Four cooks at twice the estimate, so the factor is near its ceiling.
+    for _ in 0..<4 {
+      profile.record(
+        recipeID: "m", category: "Chicken", nominalMinutes: 20, actualMinutes: 40)
+    }
+    let estimate = RecipeTimeEstimator.nominalMinutes(steps: [
+      "Marinate overnight.",
+      "Chop the onions.",
+      "Fry for 10 minutes.",
+    ])
+    let adjusted = profile.adjustedMinutes(for: estimate, recipeID: "m", category: "Chicken")
+    #expect(estimate.unattendedMinutes == RecipeTimeEstimator.overnightMinutes)
+    // The waiting comes through untouched; only the hands-on part grew.
+    #expect(adjusted.minutes > estimate.totalMinutes)
+    #expect(adjusted.minutes - estimate.unattendedMinutes > estimate.activeMinutes)
+    #expect(adjusted.minutes < Int(Double(estimate.totalMinutes) * 1.2))
+  }
+
+  /// A dish that is nothing but waiting has no hands-on part to stretch, and
+  /// the one-minute floor on the whole-recipe call turned it into 41 minutes.
+  @Test func aDishThatIsAllWaitingIsNotToppedUpByAMinute() {
+    let estimate = RecipeTimeEstimator.nominalMinutes(
+      steps: ["Bring to the boil and simmer for 40 minutes."])
+    let adjusted = CookTimingProfile().adjustedMinutes(
+      for: estimate, recipeID: nil, category: nil)
+    #expect(estimate.activeMinutes == 0)
+    #expect(adjusted.minutes == 40)
+  }
+
   @Test func aStewThatFitsTheStockpotIsNotCookedInTwoGoes() {
     let plan = CookPlan.build(
       detail: stew, servings: 4, inventory: UtensilInventory.basicKitchen())

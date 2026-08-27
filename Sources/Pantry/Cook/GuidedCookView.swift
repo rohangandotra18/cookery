@@ -233,7 +233,7 @@ struct GuidedCookView: View {
       if let note = listener.note, listener.state != .listening {
         Text(note)
           .font(.caption)
-          .foregroundStyle(Theme.terracotta.opacity(0.85))
+          .foregroundStyle(Theme.amber.opacity(0.85))
           .fixedSize(horizontal: false, vertical: true)
       }
       if listener.state.isOn {
@@ -243,7 +243,7 @@ struct GuidedCookView: View {
         // user stops trusting after the first mishearing.
         Text(spokenCaption)
           .font(.caption)
-          .foregroundStyle(Theme.sage)
+          .foregroundStyle(Theme.olive)
           .lineLimit(2)
           .fixedSize(horizontal: false, vertical: true)
       }
@@ -266,10 +266,10 @@ struct GuidedCookView: View {
     } label: {
       Image(systemName: voice.isEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill")
         .font(.body.weight(.semibold))
-        .foregroundStyle(voice.isEnabled ? Theme.cream : Theme.terracotta)
+        .foregroundStyle(voice.isEnabled ? Theme.cream : Theme.olive)
         .frame(width: 40, height: 40)
         .background(
-          voice.isEnabled ? Theme.terracotta : Theme.terracotta.opacity(0.12), in: Circle())
+          voice.isEnabled ? Theme.olive : Theme.olive.opacity(0.12), in: Circle())
     }
     .buttonStyle(.plain)
     .accessibilityLabel(voice.isEnabled ? "Stop reading steps aloud" : "Read steps aloud")
@@ -292,9 +292,9 @@ struct GuidedCookView: View {
     } label: {
       Image(systemName: listener.state.isOn ? "mic.fill" : "mic.slash.fill")
         .font(.body.weight(.semibold))
-        .foregroundStyle(listener.state.isOn ? Theme.cream : Theme.sage)
+        .foregroundStyle(listener.state.isOn ? Theme.cream : Theme.olive)
         .frame(width: 40, height: 40)
-        .background(listener.state.isOn ? Theme.sage : Theme.sage.opacity(0.14), in: Circle())
+        .background(listener.state.isOn ? Theme.olive : Theme.olive.opacity(0.14), in: Circle())
     }
     .buttonStyle(.plain)
     .accessibilityLabel(listener.state.isOn ? "Stop listening" : "Talk to the coach")
@@ -320,7 +320,7 @@ struct GuidedCookView: View {
           } icon: {
             Image(systemName: "exclamationmark.triangle.fill")
           }
-          .foregroundStyle(Theme.terracotta)
+          .foregroundStyle(Theme.amber)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -357,7 +357,7 @@ struct GuidedCookView: View {
         Text("Read it to me")
       }
     }
-    .buttonStyle(PillButtonStyle(tint: Theme.sage))
+    .buttonStyle(PillButtonStyle(tint: Theme.olive))
     .frame(maxWidth: .infinity)
 
     Button(plan.steps.isEmpty ? "No steps to walk through" : "Start cooking") {
@@ -389,7 +389,7 @@ struct GuidedCookView: View {
           } icon: {
             Image(systemName: "moon.zzz.fill")
           }
-          .foregroundStyle(Theme.terracotta)
+          .foregroundStyle(Theme.amber)
         }
         Text(CookNarrator.orientation(plan))
           .font(.subheadline)
@@ -419,7 +419,7 @@ struct GuidedCookView: View {
 
   private func timeCard(_ plan: CookPlan) -> some View {
     HStack(spacing: 12) {
-      IconBadge(systemImage: "clock.fill", tint: Theme.sage)
+      IconBadge(systemImage: "clock.fill", tint: Theme.olive)
       VStack(alignment: .leading, spacing: 2) {
         Text(CookPlan.minutesText(plan.totalMinutes))
           .font(.body.weight(.semibold))
@@ -441,14 +441,14 @@ struct GuidedCookView: View {
         ForEach(plan.mise) { line in
           HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: line.inPantry ? "checkmark.circle.fill" : "circle")
-              .foregroundStyle(line.inPantry ? Theme.sage : Theme.scanMiss.opacity(0.75))
+              .foregroundStyle(line.inPantry ? Theme.olive : Theme.scanMiss.opacity(0.75))
             VStack(alignment: .leading, spacing: 2) {
               Text(line.name)
                 .foregroundStyle(Theme.ink)
               if let perBatch = line.perBatchAmount {
                 Text("about \(perBatch) per batch")
                   .font(.caption)
-                  .foregroundStyle(Theme.terracotta)
+                  .foregroundStyle(Theme.amber)
               }
             }
             Spacer(minLength: 8)
@@ -496,7 +496,7 @@ struct GuidedCookView: View {
           } icon: {
             Image(systemName: "square.split.2x1")
           }
-          .foregroundStyle(Theme.terracotta)
+          .foregroundStyle(Theme.amber)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -506,7 +506,7 @@ struct GuidedCookView: View {
       } label: {
         Text("Edit what is in your kitchen")
           .font(.subheadline.weight(.medium))
-          .foregroundStyle(Theme.terracotta)
+          .foregroundStyle(Theme.olive)
           .padding(.leading, 4)
       }
     }
@@ -537,7 +537,7 @@ struct GuidedCookView: View {
                 required: line.requirement.utensil, stand: applied.stand.utensil)
               rebuild()
             }
-            .buttonStyle(PillButtonStyle(tint: Theme.sage))
+            .buttonStyle(PillButtonStyle(tint: Theme.olive))
             Button("No") {
               substitutions.reject(
                 required: line.requirement.utensil, stand: applied.stand.utensil)
@@ -554,8 +554,8 @@ struct GuidedCookView: View {
 
   private func tint(for line: EquipmentLine) -> Color {
     switch line.resolution {
-    case .have: Theme.sage
-    case .substitute: Theme.terracotta
+    case .have: Theme.olive
+    case .substitute: Theme.amber
     case .missing: Theme.scanMiss
     }
   }
@@ -584,7 +584,7 @@ struct GuidedCookView: View {
           HStack(spacing: 12) {
             IconBadge(
               systemImage: step.isUnattended ? "hourglass" : "timer",
-              tint: step.isTimed ? Theme.terracotta : Theme.ink.opacity(0.35))
+              tint: step.isTimed ? Theme.amber : Theme.ink.opacity(0.35))
             VStack(alignment: .leading, spacing: 2) {
               Text(
                 step.isTimed
@@ -601,7 +601,7 @@ struct GuidedCookView: View {
           if let note = plan.batches.first(where: { $0.stepIndex == step.index }) {
             Text(note.sentence)
               .font(.caption)
-              .foregroundStyle(Theme.terracotta)
+              .foregroundStyle(Theme.amber)
               .fixedSize(horizontal: false, vertical: true)
           }
         }
@@ -691,15 +691,15 @@ struct GuidedCookView: View {
   private func teachingRows(_ lesson: CoachStepLesson) -> [TeachingRow] {
     var rows: [TeachingRow] = []
     if let reason = lesson.reason {
-      rows.append(TeachingRow(label: "Why", icon: "lightbulb", tint: Theme.sage, text: reason))
+      rows.append(TeachingRow(label: "Why", icon: "lightbulb", tint: Theme.olive, text: reason))
     }
     if let cue = lesson.cue {
-      rows.append(TeachingRow(label: "Watch for", icon: "eye", tint: Theme.terracotta, text: cue))
+      rows.append(TeachingRow(label: "Watch for", icon: "eye", tint: Theme.amber, text: cue))
     }
     if let mistake = lesson.mistake {
       rows.append(
         TeachingRow(
-          label: "Easy to get wrong", icon: "exclamationmark.triangle", tint: Theme.terracotta,
+          label: "Easy to get wrong", icon: "exclamationmark.triangle", tint: Theme.amber,
           text: mistake))
     }
     if let recovery = lesson.recovery {
@@ -710,7 +710,7 @@ struct GuidedCookView: View {
     }
     if let meanwhile = lesson.meanwhile {
       rows.append(
-        TeachingRow(label: "Meanwhile", icon: "hourglass", tint: Theme.sage, text: meanwhile))
+        TeachingRow(label: "Meanwhile", icon: "hourglass", tint: Theme.olive, text: meanwhile))
     }
     return rows
   }
@@ -731,7 +731,7 @@ struct GuidedCookView: View {
               .font(.body.weight(.semibold))
               .foregroundStyle(Theme.cream)
               .frame(width: 40, height: 40)
-              .background(Theme.terracotta, in: Circle())
+              .background(Theme.olive, in: Circle())
           }
           .buttonStyle(.plain)
           .disabled(question.trimmingCharacters(in: .whitespaces).isEmpty || isAnswering)
@@ -739,7 +739,7 @@ struct GuidedCookView: View {
         }
         if isAnswering {
           HStack(spacing: 8) {
-            ProgressView().tint(Theme.terracotta)
+            ProgressView().tint(Theme.olive)
             Text("Thinking…").font(.caption).foregroundStyle(Theme.ink.opacity(0.5))
           }
         } else if let answer {
@@ -779,7 +779,7 @@ struct GuidedCookView: View {
       rebuild()
     }
     .font(.subheadline.weight(.medium))
-    .foregroundStyle(Theme.terracotta)
+    .foregroundStyle(Theme.olive)
     .frame(maxWidth: .infinity)
   }
 
@@ -790,7 +790,7 @@ struct GuidedCookView: View {
     return Button(button.title) {
       model.cooked(detail, servings: servings, session: cookSession)
     }
-    .buttonStyle(PrimaryButtonStyle(tint: button.isDone ? Theme.sage : Theme.terracotta))
+    .buttonStyle(PrimaryButtonStyle(tint: Theme.olive))
     .disabled(button.isDone)
   }
 
@@ -874,11 +874,20 @@ struct GuidedCookView: View {
       return
     }
     let elapsed = Date.now.timeIntervalSince(started) / 60
+    // Learn on the hands-on part, which is the part the factor is applied to.
+    //
+    // It used to record the whole wall-clock against the whole nominal total,
+    // waiting included — and `CookPlan` then multiplied a total that contains
+    // an oven and a marinade by the result. A cook who is genuinely 20% slower
+    // with a knife came out as 20% slower at everything, including at
+    // standing still. Both sides of the ratio have the waiting taken out, so
+    // they measure the same thing.
+    let waiting = Double(plan.nominal.unattendedMinutes)
     let accepted = timing.recordCook(
       recipeID: detail.id,
       category: detail.category,
-      nominalMinutes: Double(max(1, plan.nominal.totalMinutes)),
-      actualMinutes: elapsed
+      nominalMinutes: Double(max(1, plan.nominal.activeMinutes)),
+      actualMinutes: elapsed - waiting
     )
     cookStartedAt = nil
     stepStartedAt = nil

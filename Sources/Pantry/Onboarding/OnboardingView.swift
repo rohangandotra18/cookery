@@ -11,7 +11,7 @@ struct OnboardingView: View {
   @State private var step = 0
 
   private var profile: HouseholdProfile { HouseholdProfile.shared }
-  private var settings: HouseholdSettings { HouseholdSettings.shared }
+  @Bindable private var settings = HouseholdSettings.shared
 
   private let lastStep = 2
 
@@ -42,7 +42,7 @@ struct OnboardingView: View {
       HStack(spacing: 6) {
         ForEach(0...lastStep, id: \.self) { index in
           Capsule()
-            .fill(index <= step ? Theme.terracotta : Theme.rule)
+            .fill(index <= step ? Theme.olive : Theme.rule)
             .frame(height: 4)
         }
       }
@@ -69,7 +69,7 @@ struct OnboardingView: View {
         "Who's eating?",
         "Portions and the grocery list follow this count."
       )
-      HouseholdSizeRow(settings: settings)
+      HouseholdSizeRow(count: $settings.householdSize)
 
       if asksPerPerson {
         Text("That's a full table — next you'll give each person a name and any dietary restrictions, so every plate is safe for whoever it lands in front of.")
@@ -79,7 +79,7 @@ struct OnboardingView: View {
           .pantryCard()
       } else {
         VStack(alignment: .leading, spacing: 8) {
-          SectionLabel("Any diets to follow?", color: Theme.sage)
+          SectionLabel("Any diets to follow?", color: Theme.olive)
           DietPicker(profile: profile)
           Text("Dishes that clash get a badge, not a ban — you can still cook them.")
             .font(.caption)
@@ -146,8 +146,11 @@ struct OnboardingView: View {
           finish()
         } else {
           // Entering the per-person step: one row per seat, ready to name.
+          // `setMemberCount` rather than a grow-only helper, so stepping the
+          // wizard back to a smaller household and forward again does not
+          // leave orphan seats behind. Everything it can drop here is blank.
           if step == 0 && asksPerPerson {
-            profile.ensureMemberCount(settings.householdSize)
+            profile.setMemberCount(settings.householdSize)
           }
           withAnimation(.snappy(duration: 0.25)) { step += 1 }
         }
@@ -177,10 +180,7 @@ struct OnboardingView: View {
   private func finish() {
     // Drop blank members someone added but never filled in, so an empty row
     // does not linger in Settings.
-    profile.members.removeAll {
-      $0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        && $0.allergens.isEmpty && $0.diets.isEmpty
-    }
+    profile.members.removeAll(where: \.isBlank)
     profile.setupCompleted = true
     dismiss()
   }

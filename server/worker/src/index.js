@@ -61,10 +61,12 @@ import { handleGrocery } from "./grocery.js";
 import { handleHouseholds } from "./households.js";
 import { handleProfile } from "./profile.js";
 import { handleRatings } from "./ratings.js";
-import { handleRecipes, seedCategories } from "./recipes.js";
+import {
+  backfillClassification, handleRecipes, refreshCategoryCounts, seedCategories,
+} from "./recipes.js";
 import { handleShare } from "./share.js";
 import { handleTaste, recompute as recomputeTaste } from "./taste.js";
-import { HttpError } from "./util.js";
+import { HttpError, timingSafeEqual } from "./util.js";
 
 const THEMEALDB = "https://www.themealdb.com/api/json/v1/1";
 const WIKI = "https://en.wikibooks.org/w/api.php";
@@ -127,7 +129,10 @@ async function jsonFetch(url, timeoutMs = 15000) {
 
 // ---- TheMealDB fetch helpers (edge-side, used to lazy-fill D1) ----
 async function tmdbDetail(env, id) {
-  const data = await jsonFetch(`${THEMEALDB}/lookup.php?i=${id}`);
+  // Encoded, like the category below. `id` is a query parameter the caller
+  // controls, so interpolating it raw let "5000&c=Beef" append parameters of
+  // its own to the outbound request.
+  const data = await jsonFetch(`${THEMEALDB}/lookup.php?i=${encodeURIComponent(id)}`);
   const raw = data && data.meals && data.meals[0];
   if (!raw) return null;
   return await storeMealFromTmdb(env, raw);
@@ -483,6 +488,12 @@ const BAKING = ["bread", "loaf", "roll", "bun", "biscuit", "scone", "muffin", "b
 const SIDE = ["side", "sauce", "dressing", "dip", "relish", "chutney", "salsa", "gravy", "spread", "topping", "garnish", "jam", "jelly", "marmalade", "pickle", "pickled", "preserve", "condiment", "marinade", "rub", "seasoning", "stock", "broth", "brine", "syrup"];
 const STARTER = ["starter", "appetizer", "appetiser", "canape", "tapas", "antipasto", "bruschetta", "crostini", "finger food", "snack"];
 const VEGAN_BLOCKERS = ["milk", "cream", "butter", "cheese", "egg", "yogurt", "yoghurt", "honey", "gelatin", "whey", "casein", "lard", "bacon", "pancetta"];
+// Plant foods that carry a dairy word. Stripped before the blocker test for
+// the same reason GAME_FALSE_FRIENDS is stripped before the game test: a
+// coconut milk curry is vegan, and "milk" matching inside "coconut milk"
+// makes it vegetarian. `GroceryAisle.falseFriends` in the iOS app is the
+// same list for the same words; the three classifiers have to agree.
+const VEGAN_FALSE_FRIENDS = ["coconut milk", "coconut cream", "coconut butter", "coconut yogurt", "coconut yoghurt", "almond milk", "almond butter", "soy milk", "soya milk", "oat milk", "rice milk", "cashew milk", "cashew butter", "hemp milk", "peanut butter", "nut butter", "seed butter", "cocoa butter", "shea butter", "milk thistle", "cream of tartar", "buttermilk substitute", "butternut", "butterhead", "vegan butter", "vegan cheese", "vegan cream", "plant milk", "nutritional yeast"];
 // Animal-derived, but not what the dish is about. These rule out the
 // vegetarian labels without making the dish a meat dish.
 const NON_VEG_TRACE = ["lard", "suet", "tallow", "dripping", "gelatin", "gelatine", "isinglass", "rennet", "anchovy", "fish sauce", "worcestershire", "chicken stock", "beef stock", "chicken broth", "beef broth", "bone broth", "meat stock", "bacon fat", "chicken bouillon", "beef bouillon", "chicken cube", "beef cube", "stock cube", "bouillon cube", "chicken powder", "chicken seasoning", "chicken base", "beef base", "oyster sauce", "shrimp paste", "lard oil"];
@@ -499,6 +510,11 @@ function classifyRecipe(name, ingredientNames) {
   let flesh = ing;
   for (const t of NON_VEG_TRACE) flesh = flesh.split(t).join(" ");
   for (const f of GAME_FALSE_FRIENDS) flesh = flesh.split(f).join(" ");
+  // The same text again with the plant foods that carry a dairy word taken
+  // out, for the VEGAN_BLOCKERS tests only. `ing` stays intact for everything
+  // else, which is why this is a third string and not a narrowing of `flesh`.
+  let dairy = ing;
+  for (const f of VEGAN_FALSE_FRIENDS) dairy = dairy.split(f).join(" ");
   const hasIngredients = (ingredientNames || []).length > 0;
   const vegHint = hasWord(n, VEGETARIAN_HINT);
   const meatInIngredients = () =>
@@ -516,7 +532,19 @@ function classifyRecipe(name, ingredientNames) {
   if (hasWord(n, PASTA)) return "Pasta";
 
   if (hasWord(n, DESSERT_WEAK) && !hasWord(n, SAVOURY_GUARD)) return "Dessert";
-  if (hasWord(n, VEGAN_WORDS)) return "Vegan";
+  // A vegan-sounding title is believed only when the ingredient list does not
+  // contradict it. "Tofu Curry" made with fish sauce is not a vegan dish, and
+  // answering the category off the title alone is the same mistake that once
+  // filed lard biscuits as vegetarian: a claim accepted without establishing
+  // the negative. With no ingredients there is nothing to check it against,
+  // and the title is the only evidence there is.
+  if (
+    hasWord(n, VEGAN_WORDS) &&
+    !(hasIngredients &&
+      (hasWord(dairy, VEGAN_BLOCKERS) || hasWord(ing, NON_VEG_TRACE) || meatInIngredients()))
+  ) {
+    return "Vegan";
+  }
   if (vegHint && !hasIngredients) return "Vegetarian";
 
   const bakingTitle = hasWord(n, BAKING);
@@ -538,11 +566,18 @@ function classifyRecipe(name, ingredientNames) {
     // Not "Baking if it has flour" — flour thickens soups too. A baked thing
     // has already been caught by the title rule above.
     if (hasWord(ing, NON_VEG_TRACE)) return "Side";
-    if (hasWord(ing, ["tofu", "tempeh", "seitan"])) return "Vegan";
+    // Soy protein says the dish is plant-based, not that it is vegan: a tofu
+    // curry finished with butter is vegetarian. Same guard as the title rule
+    // above, and needed in both places — the title rule sends "Tofu Curry"
+    // here rather than answering it, so a check in only one of them leaves
+    // the case open.
+    if (hasWord(ing, ["tofu", "tempeh", "seitan"])) {
+      return hasWord(dairy, VEGAN_BLOCKERS) ? "Vegetarian" : "Vegan";
+    }
     // Safe to label meatless here: cakes went to Dessert, bread to Baking,
     // sauces and pickles to Side on their titles, and anything carrying lard,
     // stock or gelatin was sent to Side above.
-    return hasWord(ing, VEGAN_BLOCKERS) ? "Vegetarian" : "Vegan";
+    return hasWord(dairy, VEGAN_BLOCKERS) ? "Vegetarian" : "Vegan";
   }
 
   return "Starter";
@@ -713,7 +748,9 @@ function authorized(request, env) {
   // the D1 daily write quota — available to anyone who extracted it.
   if (!env.SEED_TOKEN) return false;
   const h = request.headers.get("X-Seed-Token") || "";
-  return h === env.SEED_TOKEN;
+  // `timingSafeEqual`, not `===`: this is a secret compare, and `===`
+  // returns at the first differing byte. util.js owns the one copy.
+  return timingSafeEqual(h, String(env.SEED_TOKEN));
 }
 
 /**
@@ -893,8 +930,18 @@ export default {
       }
 
       // --- scanning ---
+      //
+      // The paths that call a model need a signed-in account. The Worker URL
+      // ships inside the app binary, exactly as it does for /seed, and an
+      // ungated model call spends the deployment's daily neurons for whoever
+      // extracted it — after which every real user's scan answers
+      // `vision_unavailable`. The phone-read paths (`read`, `lines`) cost no
+      // neurons and stay open, so a shelf the phone read itself still works
+      // signed out and still works on a deployment with no AI at all.
       if (path === "/scan") {
-        const result = await handleScan(request, env);
+        const result = await handleScan(request, env, {
+          viewer: () => currentUser(request, env),
+        });
         return jsonResponse(result.body, result.status);
       }
 
@@ -953,6 +1000,20 @@ export default {
         if (source === "categories") {
           return jsonResponse({ seeded: "categories", ...(await seedCategories(env)) });
         }
+        // The corpus was loaded without ever running the classifier over it,
+        // so every recipe had a null cook time and the diet, method, time and
+        // occasion chips matched nothing. This fills all of it in. Paged: 144k
+        // rows is far past one invocation's budget, so a 206 and `nextAfter`
+        // means POST again with after=<id>.
+        if (source === "classify") {
+          const after = url.searchParams.get("after") || "";
+          const limit = Math.min(1000, parseInt(url.searchParams.get("limit") || "400", 10));
+          const result = await backfillClassification(env, { after, limit });
+          return jsonResponse({ seeded: "classify", ...result }, result.incomplete ? 206 : 200);
+        }
+        if (source === "counts") {
+          return jsonResponse({ seeded: "counts", facets: await refreshCategoryCounts(env) });
+        }
         if (source === "wikibooks") {
           const limit = parseInt(url.searchParams.get("limit") || "5000", 10);
           const offset = parseInt(url.searchParams.get("offset") || "0", 10);
@@ -983,8 +1044,12 @@ export default {
       if (err instanceof HttpError) {
         return jsonResponse({ error: err.message, ...err.extra }, err.status);
       }
+      // The stack goes to the log, where it is useful. The message does not
+      // go to the caller: an unexpected throw here is usually D1 talking, and
+      // its text names tables, columns and constraints to anyone who can
+      // provoke one — a duplicate signup is enough.
       console.error("unhandled", err && err.stack ? err.stack : err);
-      return jsonResponse({ error: "server_error", message: String(err && err.message || err) }, 500);
+      return jsonResponse({ error: "server_error" }, 500);
     }
   },
 };

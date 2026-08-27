@@ -584,3 +584,64 @@ struct BaseServingsTests {
         == "4 cups")
   }
 }
+
+
+// MARK: - Imperial
+
+/// The other half of the measurement setting. `MeasureConversion` could only
+/// ever convert *to* metric, so a US cook with the setting switched on read
+/// grams either way.
+struct ImperialConversionTests {
+  private func imperial(_ name: String, _ measure: String) -> String? {
+    IngredientMeasure.scaledMeasure(name: name, measure: measure, by: 1, system: .imperial).metric
+  }
+
+  @Test func gramsBecomeOuncesAndPounds() {
+    #expect(imperial("cheddar cheese", "375 g") == "13 oz")
+    #expect(imperial("flour", "1 kg") == "2¼ lb")
+  }
+
+  /// 250 ml is 1.0417 cups, which `NumberText.pretty` correctly refuses to
+  /// call one — and then printed as "1.0 cups", plural, for a single cup.
+  /// Nobody owns a 1.0417 measure, so the figure is snapped first.
+  @Test func millilitresBecomeCupsAKitchenCanMeasure() {
+    #expect(imperial("milk", "250 ml") == "1 cup")
+    // 500 ml really is a shade over two cups, and an eighth is the smallest
+    // thing a cup set can show.
+    #expect(imperial("water", "500 ml") == "2⅛ cups")
+    #expect(imperial("stock", "1 l") == "1 quart")
+  }
+
+  @Test func smallVolumesFallBackToSpoons() {
+    #expect(imperial("vanilla", "15 ml") == "1 tbsp")
+    #expect(imperial("vanilla", "5 ml") == "1 tsp")
+  }
+
+  /// Under Metric — and under As written, whose second line is also metric —
+  /// a recipe already in grams needs nothing underneath it. Under Imperial
+  /// that is exactly the row that wants an ounce figure, and the check this
+  /// replaced suppressed it.
+  @Test func aRecipeAlreadyInGramsStillGetsItsOunces() {
+    #expect(
+      IngredientMeasure.scaledMeasure(
+        name: "flour", measure: "200 g", by: 1, system: .metric).metric == nil)
+    #expect(
+      IngredientMeasure.scaledMeasure(
+        name: "flour", measure: "200 g", by: 1, system: .asWritten).metric == nil)
+    #expect(imperial("flour", "200 g") == "7 oz")
+  }
+
+  /// The other direction: a recipe written in cups says nothing new under
+  /// Imperial, and still gets its metric line under the other two.
+  @Test func aRecipeAlreadyInCupsSaysNothingTwice() {
+    #expect(imperial("flour", "2 cups") == nil)
+    #expect(
+      IngredientMeasure.scaledMeasure(
+        name: "flour", measure: "2 cups", by: 1, system: .metric).metric != nil)
+  }
+
+  @Test func anAmountTooSmallToSpellHasNoImperialFigure() {
+    #expect(MeasureConversion.ouncesText(1, approximate: false) == nil)
+    #expect(MeasureConversion.cupsText(0.5, approximate: false) == nil)
+  }
+}

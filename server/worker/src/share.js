@@ -107,6 +107,129 @@ export function urlKey(url) {
  * network, so the risk is lower than it would be on a normal host, but the
  * check is cheap and the alternative is trusting that to stay true.
  */
+/**
+ * A hostname as a 32-bit IPv4 address, or null when it is not one.
+ *
+ * Matching the text of an address is not enough, because one address has
+ * many spellings: 127.0.0.1 is also 2130706433, 0177.0.0.1, 0x7f000001 and
+ * 127.1, and a check written against dotted-quad passes every one of the
+ * others straight through. `URL` keeps whatever form was typed, so the
+ * forms are collapsed to a number here and the ranges are tested on that.
+ */
+function ipv4Number(host) {
+  const parts = host.split(".");
+  if (parts.length < 1 || parts.length > 4) return null;
+  const values = [];
+  for (const part of parts) {
+    if (!part) return null;
+    let value;
+    if (/^0[xX][0-9a-fA-F]+$/.test(part)) value = parseInt(part.slice(2), 16);
+    else if (/^0[0-7]+$/.test(part)) value = parseInt(part.slice(1), 8);
+    else if (/^\d+$/.test(part)) value = parseInt(part, 10);
+    else return null;
+    if (!Number.isFinite(value) || value < 0) return null;
+    values.push(value);
+  }
+  // inet_aton's short forms, which every resolver still honours: the last
+  // part fills all the bytes the leading parts did not. "127.1" is
+  // 127.0.0.1, and a bare "2130706433" is the same address again.
+  const last = values.pop();
+  if (values.some((v) => v > 255)) return null;
+  const tailBytes = 4 - values.length;
+  if (last >= 2 ** (8 * tailBytes)) return null;
+  let result = last;
+  for (let i = 0; i < values.length; i++) {
+    result += values[i] * 2 ** (8 * (3 - i));
+  }
+  return result >>> 0;
+}
+
+function isPrivateIPv4Number(n) {
+  const a = (n >>> 24) & 255;
+  const b = (n >>> 16) & 255;
+  return (
+    a === 0 || // 0.0.0.0/8, "this network"
+    a === 10 || // 10/8
+    a === 127 || // loopback
+    (a === 169 && b === 254) || // link-local, the metadata address lives here
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 100 && b >= 64 && b <= 127) || // carrier-grade NAT
+    a >= 224 // multicast and reserved
+  );
+}
+
+function isPrivateIPv4(host) {
+  const n = ipv4Number(host);
+  return n === null ? false : isPrivateIPv4Number(n);
+}
+
+/**
+ * The eight 16-bit groups of an IPv6 literal, or null when the host is not
+ * one. `URL` hands back the compressed lowercase form, so `::ffff:127.0.0.1`
+ * arrives already rewritten as `::ffff:7f00:1`; a literal read straight out
+ * of a redirect's Location header need not be, so the dotted tail is
+ * accepted too.
+ */
+function ipv6Parts(host) {
+  if (!host.includes(":")) return null;
+  let text = host;
+  const cut = text.lastIndexOf(":") + 1;
+  const tail = text.slice(cut);
+  if (tail.includes(".")) {
+    // A trailing dotted quad is the low 32 bits written the IPv4 way. Only a
+    // real four-part quad is legal there, so inet_aton's short forms are not
+    // accepted at this position.
+    if (tail.split(".").length !== 4) return null;
+    const n = ipv4Number(tail);
+    if (n === null) return null;
+    text = text.slice(0, cut) +
+      ((n >>> 16) & 0xffff).toString(16) + ":" + (n & 0xffff).toString(16);
+  }
+  const halves = text.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const rest = halves.length === 2 ? (halves[1] ? halves[1].split(":") : []) : null;
+  let groups;
+  if (rest === null) {
+    groups = head;
+  } else {
+    const gap = 8 - head.length - rest.length;
+    if (gap < 0) return null;
+    groups = [...head, ...new Array(gap).fill("0"), ...rest];
+  }
+  if (groups.length !== 8) return null;
+  const out = [];
+  for (const g of groups) {
+    if (!/^[0-9a-f]{1,4}$/.test(g)) return null;
+    out.push(parseInt(g, 16));
+  }
+  return out;
+}
+
+/**
+ * The IPv6 half of the same question, and the reason it is a parse rather
+ * than a set of prefix strings: an IPv4-mapped address carries a real IPv4
+ * address in its last 32 bits, and `URL` writes those 32 bits as hex.
+ * `::ffff:169.254.169.254` becomes `::ffff:a9fe:a9fe` and reaches the
+ * metadata service exactly as the bare address does, so the low groups have
+ * to be read as a number and put through the IPv4 ranges.
+ */
+function isPrivateIPv6(host) {
+  const parts = ipv6Parts(host);
+  if (parts === null) return false;
+  const [a, , , , , f, g, h] = parts;
+  const topZero = parts.slice(0, 5).every((x) => x === 0);
+  // ::ffff:0:0/96 is IPv4-mapped and ::/96 IPv4-compatible. `::` and `::1`
+  // land here too and are caught by the 0.0.0.0/8 range.
+  if (topZero && (f === 0xffff || f === 0)) {
+    return isPrivateIPv4Number(((g << 16) | h) >>> 0);
+  }
+  if ((a & 0xfe00) === 0xfc00) return true; // fc00::/7, unique local
+  if ((a & 0xffc0) === 0xfe80) return true; // fe80::/10, link-local
+  return false;
+}
+
 function safeURL(raw) {
   let url;
   try {
@@ -119,31 +242,51 @@ function safeURL(raw) {
   const privateHost =
     host === "localhost" ||
     host.endsWith(".localhost") ||
-    host === "0.0.0.0" ||
-    host === "::1" ||
     host.endsWith(".internal") ||
-    /^(10|127)\./.test(host) ||
-    /^169\.254\./.test(host) ||
-    /^192\.168\./.test(host) ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
-    /^(fc|fd)[0-9a-f]{2}:/.test(host) ||
-    /^fe80:/.test(host);
+    host.endsWith(".local") ||
+    isPrivateIPv4(host) ||
+    isPrivateIPv6(host);
   if (privateHost) throw bad("that link cannot be imported");
   return url;
 }
+
+/** How many hops a shortened link is allowed. Recipe links are usually one. */
+const MAX_REDIRECTS = 5;
 
 async function getText(url, { accept = "text/html,application/xhtml+xml" } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
-    const response = await fetch(url, {
-      headers: { "User-Agent": UA, Accept: accept, "Accept-Language": "en" },
-      signal: controller.signal,
-      redirect: "follow",
-    });
-    if (!response.ok) return null;
-    const body = await response.text();
-    return body.length > MAX_HTML_BYTES ? body.slice(0, MAX_HTML_BYTES) : body;
+    // `redirect: "manual"`, and `safeURL` again on every hop. Following
+    // redirects automatically made the check above decorative: a public
+    // host that answers 302 with `Location: http://169.254.169.254/…` put
+    // the Worker on the far side of the guard, and the body came back to
+    // the caller. Recipe links do redirect for real — shorteners, http to
+    // https, /amp — so the hops are followed, one re-checked step at a time.
+    let target = url;
+    for (let hop = 0; ; hop++) {
+      const response = await fetch(target, {
+        headers: { "User-Agent": UA, Accept: accept, "Accept-Language": "en" },
+        signal: controller.signal,
+        redirect: "manual",
+      });
+      if (response.status >= 300 && response.status < 400) {
+        const location = response.headers.get("Location");
+        if (!location || hop >= MAX_REDIRECTS) return null;
+        // Resolved against the hop it came from, so a relative Location
+        // works, and re-validated — a redirect is a fresh URL from an
+        // untrusted party, which is exactly what `safeURL` guards.
+        try {
+          target = safeURL(new URL(location, target).toString());
+        } catch {
+          return null;
+        }
+        continue;
+      }
+      if (!response.ok) return null;
+      const body = await response.text();
+      return body.length > MAX_HTML_BYTES ? body.slice(0, MAX_HTML_BYTES) : body;
+    }
   } catch {
     return null;
   } finally {
@@ -1117,6 +1260,11 @@ async function insertRecipe(env, extracted, { url, platform, user, visibility })
   const rows = (extracted.structured || extracted.ingredients.map(splitIngredient)).filter(Boolean);
   const minutes = extracted.minutes || estimateMinutes(extracted.instructions);
 
+  // `minutes` goes in as well as being stored. Without it the row's own time
+  // column and its time chips came from two different readings of the same
+  // recipe — the page's stated figure in one, a parse of the prose in the
+  // other — so a dish stored at eight hours could be listed under "Under 15
+  // min".
   const { facets } = classify({
     name,
     category: extracted.category,
@@ -1124,6 +1272,7 @@ async function insertRecipe(env, extracted, { url, platform, user, visibility })
     instructions: extracted.instructions,
     tags: platform,
     ingredients: rows,
+    minutes,
   });
 
   await env.DB.prepare(

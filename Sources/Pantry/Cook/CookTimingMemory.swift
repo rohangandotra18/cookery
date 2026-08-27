@@ -182,6 +182,33 @@ struct CookTimingProfile: Equatable, Sendable {
     )
   }
 
+  /// The whole-recipe adjustment, with the waiting left alone.
+  ///
+  /// An oven, a fridge and a marinade take exactly as long for a slow cook as
+  /// for a fast one. Multiplying the whole total by a personal factor told
+  /// somebody 30% slower with a knife that their eight-hour overnight soak
+  /// would take ten and a half hours — so the factor is applied to the
+  /// hands-on part and the waiting is added back untouched.
+  ///
+  /// `adjustedMinutes(nominal:recipeID:category:)` floors its answer at one
+  /// minute, which is right for a whole recipe and wrong for the hands-on part
+  /// of a dish that is nothing but waiting. A step that says "simmer for 40
+  /// minutes" and nothing else is zero minutes of work, and the floor turned
+  /// it into a 41-minute recipe.
+  func adjustedMinutes(for estimate: TimeEstimate, recipeID: String?, category: String?)
+    -> Adjustment
+  {
+    let handsOn = adjustedMinutes(
+      nominal: estimate.activeMinutes, recipeID: recipeID, category: category)
+    let scaled = estimate.activeMinutes > 0 ? handsOn.minutes : 0
+    return Adjustment(
+      minutes: scaled + estimate.unattendedMinutes,
+      nominalMinutes: estimate.totalMinutes,
+      factor: handsOn.factor,
+      confidence: handsOn.confidence,
+      source: handsOn.source)
+  }
+
   /// Folds one completed cook into all three levels at once.
   @discardableResult
   mutating func record(
@@ -235,6 +262,12 @@ final class CookTimingMemory {
     -> CookTimingProfile.Adjustment
   {
     profile.adjustedMinutes(nominal: nominal, recipeID: recipeID, category: category)
+  }
+
+  func adjustedMinutes(for estimate: TimeEstimate, recipeID: String?, category: String?)
+    -> CookTimingProfile.Adjustment
+  {
+    profile.adjustedMinutes(for: estimate, recipeID: recipeID, category: category)
   }
 
   /// Records a **completed** cook. Returns false when the duration was

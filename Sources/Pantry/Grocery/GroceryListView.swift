@@ -24,6 +24,8 @@ struct GroceryListView: View {
   /// phone should not buzz for someone else's shopping.
   @State private var tickFeedback = 0
   @State private var stockedFeedback = 0
+  @Environment(\.openURL) private var openURL
+  private var settings: HouseholdSettings { HouseholdSettings.shared }
 
   private var store: GroceryListStore { GroceryListStore.shared }
   private var checkedCount: Int { lines.filter(\.checked).count }
@@ -94,7 +96,7 @@ struct GroceryListView: View {
   @ViewBuilder private var favouritesCard: some View {
     if !wantedFavourites.isEmpty {
       VStack(alignment: .leading, spacing: 8) {
-        SectionLabel("Favourites you're out of", color: Theme.terracotta)
+        SectionLabel("Favourites you're out of", color: Theme.amber)
         VStack(spacing: 0) {
           ForEach(Array(wantedFavourites.enumerated()), id: \.element.id) { index, favourite in
             Button {
@@ -106,7 +108,7 @@ struct GroceryListView: View {
               HStack(spacing: 10) {
                 Image(systemName: "star.fill")
                   .font(.caption)
-                  .foregroundStyle(Theme.terracotta)
+                  .foregroundStyle(Theme.amber)
                 VStack(alignment: .leading, spacing: 1) {
                   Text(favourite.displayName)
                     .font(.subheadline.weight(.medium))
@@ -120,7 +122,7 @@ struct GroceryListView: View {
                 Spacer()
                 Image(systemName: "plus.circle")
                   .font(.body)
-                  .foregroundStyle(Theme.terracotta)
+                  .foregroundStyle(Theme.olive)
               }
               .padding(.vertical, 9)
               .contentShape(Rectangle())
@@ -164,7 +166,7 @@ struct GroceryListView: View {
           .font(.body.weight(.semibold))
           .foregroundStyle(Theme.cream)
           .frame(width: 44, height: 44)
-          .background(Theme.terracotta, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
+          .background(Theme.olive, in: RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
           .contentShape(RoundedRectangle(cornerRadius: Theme.controlRadius, style: .continuous))
       }
       .buttonStyle(.plain)
@@ -202,7 +204,7 @@ struct GroceryListView: View {
 
   private var loadingRow: some View {
     HStack(spacing: 10) {
-      ProgressView().tint(Theme.terracotta)
+      ProgressView().tint(Theme.olive)
       Text("Working out what you need…")
         .font(.subheadline)
         .foregroundStyle(Theme.ink.opacity(0.6))
@@ -220,7 +222,7 @@ struct GroceryListView: View {
           .font(.caption.weight(.semibold))
           .tracking(1.1)
       }
-      .foregroundStyle(Theme.sage)
+      .foregroundStyle(Theme.olive)
       .padding(.leading, 4)
 
       VStack(spacing: 0) {
@@ -243,7 +245,7 @@ struct GroceryListView: View {
       // landed on neither — the classic "tap sometimes does nothing".
       Image(systemName: line.checked ? "checkmark.circle.fill" : "circle")
         .font(.title3)
-        .foregroundStyle(line.checked ? Theme.sage : Theme.ink.opacity(0.25))
+        .foregroundStyle(line.checked ? Theme.olive : Theme.ink.opacity(0.25))
 
       VStack(alignment: .leading, spacing: 2) {
         Text(line.name.capitalized)
@@ -263,7 +265,7 @@ struct GroceryListView: View {
         if let author = share.attribution(for: line.addedBy) {
           Text("Added by \(author)")
             .font(.caption2)
-            .foregroundStyle(Theme.sage)
+            .foregroundStyle(Theme.olive)
             .lineLimit(1)
         }
       }
@@ -281,6 +283,21 @@ struct GroceryListView: View {
       // and a line nobody wants gets ticked off instead, which then wrongly
       // feeds "Add to pantry".
       Menu {
+        // Only when a shop is set, because "Find at" with nothing after it is
+        // a menu item that cannot mean anything. It opens the shop's own
+        // search for this item's name — no price, no stock, because nothing
+        // here knows either.
+        if let title = GroceryStoreDirectory.lookupTitle(for: settings.storeLabel) {
+          Button {
+            if let url = GroceryStoreDirectory.searchURL(
+              for: line.name, at: settings.storeLabel)
+            {
+              openURL(url)
+            }
+          } label: {
+            Label(title, systemImage: "magnifyingglass")
+          }
+        }
         Button(role: .destructive) {
           remove(line)
         } label: {
@@ -305,6 +322,11 @@ struct GroceryListView: View {
     .accessibilityElement(children: .combine)
     .accessibilityAction(named: line.checked ? "Uncheck" : "Check off") { toggle(line) }
     .accessibilityAction(named: "Remove") { remove(line) }
+    .accessibilityAction(named: GroceryStoreDirectory.lookupTitle(for: settings.storeLabel) ?? "Find at store") {
+      if let url = GroceryStoreDirectory.searchURL(for: line.name, at: settings.storeLabel) {
+        openURL(url)
+      }
+    }
   }
 
   private func remove(_ line: GroceryLine) {
@@ -321,7 +343,7 @@ struct GroceryListView: View {
       } label: {
         Label("Add \(checkedCount) to pantry", systemImage: "cabinet")
       }
-      .buttonStyle(PrimaryButtonStyle(tint: Theme.sage))
+      .buttonStyle(PrimaryButtonStyle(tint: Theme.olive))
 
       Button {
         store.removeChecked()

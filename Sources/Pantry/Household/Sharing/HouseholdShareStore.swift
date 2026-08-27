@@ -550,8 +550,13 @@ final class HouseholdShareStore {
 
   /// True when a row's author is worth naming. One person in the house means
   /// every row says "you", which is noise.
+  ///
+  /// Counts *named* people rather than seats. The household size creates blank
+  /// rows, so `members.count` is now "how many people live here" rather than
+  /// "how many people we can name" — and captioning a list with names nobody
+  /// has typed yet puts "Added by Someone" on every line.
   var showsAttribution: Bool {
-    HouseholdProfile.shared.members.count > 1 || roster.count > 1 || participants.count > 1
+    HouseholdProfile.shared.namedMembers.count > 1 || roster.count > 1 || participants.count > 1
   }
 
   /// The name to caption a row with, or nil when the row predates sharing,

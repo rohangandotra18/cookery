@@ -34,15 +34,57 @@ struct PerPersonDietTests {
     profile.reset()
   }
 
-  @Test func ensureMemberCountGrowsAndNeverShrinks() {
+  /// The roster is the head count, in both directions.
+  ///
+  /// It only ever grew before, so the two drifted apart and stayed apart: a
+  /// household stepped from five back to two kept five rows, and those rows
+  /// went on screening recipes against people the user thought they had
+  /// removed — from a screen that was hidden at that household size.
+  @Test func setMemberCountResizesBothWays() {
     let profile = HouseholdProfile.shared
     profile.reset()
-    profile.ensureMemberCount(4)
+    #expect(profile.setMemberCount(4).isEmpty)
     #expect(profile.members.count == 4)
-    // Stepping the household down must not delete anyone: rows carry
-    // allergy lists.
-    profile.ensureMemberCount(2)
-    #expect(profile.members.count == 4)
+    // Blank seats are nobody, so they go without a word.
+    #expect(profile.setMemberCount(2).isEmpty)
+    #expect(profile.members.count == 2)
+    profile.reset()
+  }
+
+  /// A seat with a name or a restriction on it is handed back rather than
+  /// deleted quietly, so the screen can ask first.
+  @Test func shrinkingReportsThePeopleItWouldDelete() {
+    let profile = HouseholdProfile.shared
+    profile.reset()
+    profile.setMemberCount(3)
+    profile.members[0].name = "Sam"
+    profile.members[2].name = "Alex"
+    profile.members[2].allergens = [.peanuts]
+
+    let dropped = profile.setMemberCount(1)
+    #expect(dropped.map(\.name) == ["Alex"])
+    // Sam is first and stays; the blank middle seat went silently.
+    #expect(profile.members.map(\.name) == ["Sam"])
+    profile.reset()
+  }
+
+  @Test func blankSeatsAreNotPeople() {
+    let profile = HouseholdProfile.shared
+    profile.reset()
+    profile.setMemberCount(3)
+    profile.members[1].name = "Sam"
+    #expect(profile.namedMembers.map(\.name) == ["Sam"])
+    #expect(profile.members.filter(\.isBlank).count == 2)
+    profile.reset()
+  }
+
+  /// The cap is the account endpoint's: a thirteenth person makes every
+  /// profile push fail with a 400 no screen surfaces.
+  @Test func theRosterStopsAtTwelve() {
+    let profile = HouseholdProfile.shared
+    profile.reset()
+    profile.setMemberCount(40)
+    #expect(profile.members.count == HouseholdProfile.maxMembers)
     profile.reset()
   }
 

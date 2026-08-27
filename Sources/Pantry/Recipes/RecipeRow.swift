@@ -56,11 +56,11 @@ struct RecipeThumb: View {
       default:
         Image(systemName: "fork.knife")
           .font(.system(size: size * 0.34, weight: .light))
-          .foregroundStyle(Theme.sage.opacity(0.7))
+          .foregroundStyle(Theme.olive.opacity(0.7))
       }
     }
     .frame(width: size, height: size)
-    .background(Theme.sage.opacity(0.10))
+    .background(Theme.olive.opacity(0.10))
     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
   }
 }
@@ -77,10 +77,10 @@ struct DietBadge: View {
       Text(text)
         .font(.caption2.weight(.semibold))
     }
-    .foregroundStyle(Theme.terracotta)
+    .foregroundStyle(Theme.amber)
     .padding(.horizontal, 8)
     .padding(.vertical, 3)
-    .background(Theme.terracotta.opacity(0.12), in: Capsule())
+    .background(Theme.amber.opacity(0.12), in: Capsule())
   }
 }
 
@@ -129,6 +129,6 @@ struct ProductThumb: View {
   private var glyph: some View {
     Image(systemName: fallbackSymbol)
       .font(.system(size: size * 0.4, weight: .light))
-      .foregroundStyle(Theme.sage.opacity(0.75))
+      .foregroundStyle(Theme.olive.opacity(0.75))
   }
 }

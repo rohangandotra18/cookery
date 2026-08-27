@@ -47,14 +47,14 @@ struct CookbookView: View {
         }
 
         if !starred.isEmpty {
-          section("Starred", color: Theme.terracotta, rows: starred, pantry: pantry)
+          section("Starred", color: Theme.amber, rows: starred, pantry: pantry)
         }
         if !planned.isEmpty {
           // Labelled apart from the starred ones because they behave
           // differently: a scheduled copy is kept only while the dish is on
           // the plan, and `SavedRecipeStore.prune` drops it when it comes off.
           // Somebody who thinks they starred it would lose it without warning.
-          section("Kept for the plan", color: Theme.sage, rows: planned, pantry: pantry)
+          section("Kept for the plan", color: Theme.olive, rows: planned, pantry: pantry)
         }
       }
       .pantryPage()
@@ -123,6 +123,9 @@ struct CookbookView: View {
       totalCount: score.total,
       essentialHave: essential.have,
       essentialTotal: essential.total,
-      dietConflicts: DietaryScreen.dietConflicts(detail, diets: HouseholdProfile.shared.activeDiets))
+      dietConflicts: DietaryScreen.dietConflicts(detail, diets: HouseholdProfile.shared.activeDiets),
+      // A field read off the copy already on disk — no fetch, and nothing
+      // added to a body that redraws on every star toggle.
+      minutes: detail.minutes)
   }
 }

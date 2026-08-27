@@ -21,7 +21,15 @@ enum DensityTable {
   }()
 
   static func gramsPerMilliliter(for name: String) -> Double {
-    let key = name as NSString
+    // Keyed on the normalised name, not the raw one. Every path below already
+    // normalises before it decides anything, so "Flour", "flour", "FLOUR" and
+    // " flour " are one answer — but four cache entries when the raw string is
+    // the key, each paying the forty-`keyMatches` walk this cache exists to
+    // avoid, and each crowding a live entry out of the 4096. Scan and OCR feed
+    // this exactly the inconsistently-cased label text that multiplies.
+    // `GroceryAisle.classify` lowercases before building its key for the same
+    // reason.
+    let key = PantryStore.normalize(name) as NSString
     if let hit = densityCache.object(forKey: key) { return hit.doubleValue }
     let density = computeGramsPerMilliliter(for: name)
     densityCache.setObject(NSNumber(value: density), forKey: key)
@@ -404,7 +412,13 @@ enum IngredientMeasure {
   }
 
   /// One ingredient line, scaled and converted — what the recipe screen shows.
-  static func scaledMeasure(name: String, measure: String, by factor: Double) -> ScaledMeasure {
+  ///
+  /// `system` decides what the second figure is spelled in. It defaults to
+  /// `.asWritten`, which is the metric-underneath behaviour every caller had
+  /// before the setting existed, so a caller that has no opinion keeps working.
+  static func scaledMeasure(
+    name: String, measure: String, by factor: Double, system: MeasureSystem = .asWritten
+  ) -> ScaledMeasure {
     let display = scaledText(measure, by: factor, scaleImplied: true)
     let parsed = parseDetailed(measure)
     // The name is scaled with the measure and handed back with it. A count
@@ -469,7 +483,21 @@ enum IngredientMeasure {
     // conversion, it is the same sentence twice. A pack size is the exception:
     // "2 x 400g" does not say 800 g anywhere, which is the figure the cook
     // wants.
-    if pack == nil, isMetricUnit(unit) { converted.metric = nil }
+    //
+    // Which units count as "already said it" depends on the system, and the
+    // old `isMetricUnit` test had it backwards for half of them: under
+    // Imperial, a recipe written in grams is exactly the row that needs the
+    // ounce figure, and suppressing it left an American cook reading grams
+    // with the setting switched on.
+    let saysItAlready = pack == nil && system.alreadySpeaks(unit)
+    // Re-spelled before the suppression, not after: computing the imperial
+    // figure and *then* blanking it is the only order that works, because
+    // blanking first and re-spelling after simply puts it back — which is how
+    // "2 cups" ended up with "2⅛ cups" printed underneath it.
+    if system == .imperial, !saysItAlready {
+      converted.metric = MeasureConversion.text(for: converted, system: .imperial)
+    }
+    if saysItAlready { converted.metric = nil }
     return converted
   }
 
@@ -616,14 +644,6 @@ enum IngredientMeasure {
     if MeasureUnits.milliliters(per: one) != nil { return false }
     if MeasureUnits.grams(per: one) != nil, !MeasureUnits.countPieces.contains(one) { return false }
     return true
-  }
-
-  private static func isMetricUnit(_ unit: String?) -> Bool {
-    guard let unit else { return false }
-    return [
-      "g", "gram", "gramme", "mg", "milligram", "kg", "kilo", "kilogram", "kilogramme",
-      "ml", "millilitre", "milliliter", "cl", "dl", "l", "litre", "liter",
-    ].contains(Plural.singular(MeasureUnits.cleaned(unit)))
   }
 
   // MARK: - Conversion

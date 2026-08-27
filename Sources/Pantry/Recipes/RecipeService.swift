@@ -481,7 +481,12 @@ final class RecipeService {
           expiringUsedCount: expiringUsed,
           essentialHave: essential.have,
           essentialTotal: essential.total,
-          dietConflicts: DietaryScreen.dietConflicts(detail, diets: diets)
+          dietConflicts: DietaryScreen.dietConflicts(detail, diets: diets),
+          // Free: the body is already in hand, and `details(ids:)` reads the
+          // saved copy and then the cache before it touches the network. This
+          // is what puts a time on the search results and on both picker
+          // paths, which had none.
+          minutes: detail.minutes
         ))
     }
 
@@ -614,7 +619,11 @@ final class RecipeService {
           totalCount: score.total,
           essentialHave: essential.have,
           essentialTotal: essential.total,
-          dietConflicts: DietaryScreen.dietConflicts(detail, diets: diets)
+          dietConflicts: DietaryScreen.dietConflicts(detail, diets: diets),
+          // The body is already fetched to screen it, so this costs nothing.
+          // It serves the Recipes tab's search and both picker paths, none of
+          // which showed a time at all.
+          minutes: detail.minutes
         ))
     }
     return out

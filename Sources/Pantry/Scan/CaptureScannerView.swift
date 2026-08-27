@@ -195,7 +195,7 @@ struct CaptureScannerView: View {
           .foregroundStyle(Theme.ink)
           .padding(.horizontal, 12)
           .padding(.vertical, 8)
-          .background(Theme.sage, in: Capsule())
+          .background(Theme.olive, in: Capsule())
       }
       Button {
         camera.toggleTorch()
@@ -241,7 +241,7 @@ struct CaptureScannerView: View {
               .padding(.horizontal, 12)
               .frame(minHeight: 40)
               .background(
-                confident.contains(item.id) ? Theme.sage : Theme.cream, in: Capsule()
+                confident.contains(item.id) ? Theme.olive : Theme.cream, in: Capsule()
               )
               .contentShape(Capsule())
             }
@@ -264,7 +264,7 @@ struct CaptureScannerView: View {
     VStack(spacing: 14) {
       Text(errorText ?? statusLine)
         .font(.footnote.weight(errorText == nil ? .regular : .semibold))
-        .foregroundStyle(errorText == nil ? .white.opacity(0.85) : Theme.terracotta)
+        .foregroundStyle(errorText == nil ? .white.opacity(0.85) : Theme.amber)
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 24)
@@ -312,7 +312,7 @@ struct CaptureScannerView: View {
         .font(.headline)
         .foregroundStyle(found.isEmpty ? .white : Theme.ink)
         .frame(width: 88, height: 52)
-        .background(found.isEmpty ? Color.white.opacity(0.18) : Theme.sage, in: Capsule())
+        .background(found.isEmpty ? Color.white.opacity(0.18) : Theme.olive, in: Capsule())
         .contentShape(Capsule())
     }
     .buttonStyle(.plain)

@@ -21,7 +21,7 @@ struct DietPicker: View {
             HStack(spacing: 12) {
               Image(systemName: on ? "checkmark.circle.fill" : "circle")
                 .font(.title3)
-                .foregroundStyle(on ? Theme.sage : Theme.ink.opacity(0.25))
+                .foregroundStyle(on ? Theme.olive : Theme.ink.opacity(0.25))
               VStack(alignment: .leading, spacing: 2) {
                 Text(diet.title)
                   .font(.body.weight(.medium))
@@ -54,6 +54,12 @@ struct DietPicker: View {
 struct HouseholdAllergyEditor: View {
   @Bindable var profile: HouseholdProfile
   var includeDiets = false
+  /// True on the Settings screen that owns the head count as well as the
+  /// roster: adding or removing a person there has to move the count too, or
+  /// the two go straight back to disagreeing. False on the plain Allergies
+  /// screen, which edits the same people without claiming to say how many
+  /// there are.
+  var tracksCount = false
   @State private var expanded: UUID?
 
   var body: some View {
@@ -82,12 +88,19 @@ struct HouseholdAllergyEditor: View {
 
       Button {
         profile.addMember()
+        if tracksCount {
+          HouseholdSettings.shared.householdSize = min(
+            HouseholdProfile.maxMembers, profile.members.count)
+        }
         expanded = profile.members.last?.id
       } label: {
         Label("Add person", systemImage: "person.badge.plus")
           .font(.subheadline.weight(.semibold))
       }
       .buttonStyle(.pantryPill)
+      // The cap is the account endpoint's, not a taste judgement: a thirteenth
+      // person makes every profile push fail with a 400 that no screen shows.
+      .disabled(profile.members.count >= HouseholdProfile.maxMembers)
     }
   }
 
@@ -105,7 +118,7 @@ struct HouseholdAllergyEditor: View {
             .joined(separator: ", ")
         )
         .font(.caption)
-        .foregroundStyle(Theme.terracotta)
+        .foregroundStyle(Theme.amber)
         .lineLimit(1)
       }
 
@@ -123,6 +136,9 @@ struct HouseholdAllergyEditor: View {
 
       Button {
         profile.removeMember(id: member.id)
+        if tracksCount {
+          HouseholdSettings.shared.householdSize = max(1, profile.members.count)
+        }
       } label: {
         Image(systemName: "minus.circle")
           .font(.body)
@@ -135,7 +151,7 @@ struct HouseholdAllergyEditor: View {
   }
 
   /// Per-person diets, shown above the allergen grid on the per-person
-  /// setup path. Sage rather than terracotta: a diet flags a dish, an
+  /// setup path. Olive rather than amber: a diet flags a dish, an
   /// allergy removes it, and the colours keep carrying that difference.
   private func dietGrid(for member: HouseholdMember) -> some View {
     let columns = [GridItem(.adaptive(minimum: 108), spacing: 8)]
@@ -160,7 +176,7 @@ struct HouseholdAllergyEditor: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 7)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(on ? Theme.sage : Theme.parchment, in: Capsule())
+            .background(on ? Theme.olive : Theme.parchment, in: Capsule())
             .overlay(Capsule().stroke(Theme.rule, lineWidth: on ? 0 : 1))
           }
           .buttonStyle(.plain)
@@ -193,7 +209,7 @@ struct HouseholdAllergyEditor: View {
           .padding(.horizontal, 10)
           .padding(.vertical, 7)
           .frame(maxWidth: .infinity, alignment: .leading)
-          .background(on ? Theme.terracotta : Theme.parchment, in: Capsule())
+          .background(on ? Theme.amber : Theme.parchment, in: Capsule())
           .overlay(Capsule().stroke(Theme.rule, lineWidth: on ? 0 : 1))
         }
         .buttonStyle(.plain)
@@ -230,7 +246,7 @@ struct PlanningStylePicker: View {
             HStack(spacing: 12) {
               Image(systemName: on ? "largecircle.fill.circle" : "circle")
                 .font(.title3)
-                .foregroundStyle(on ? Theme.sage : Theme.ink.opacity(0.25))
+                .foregroundStyle(on ? Theme.olive : Theme.ink.opacity(0.25))
               VStack(alignment: .leading, spacing: 2) {
                 Text(style.title)
                   .font(.body.weight(.medium))
@@ -259,21 +275,33 @@ struct PlanningStylePicker: View {
 
 // MARK: - Household size
 
+/// The head count, as one row.
+///
+/// Takes a `Binding` rather than the settings object so the Settings screen can
+/// interpose: stepping the count down there has to ask before it deletes
+/// somebody, and a binding straight at `householdSize` gives it no chance to.
+/// One stepper in the app rather than two also means setup and Settings cannot
+/// disagree about what the control looks like.
 struct HouseholdSizeRow: View {
-  @Bindable var settings: HouseholdSettings
+  @Binding var count: Int
+  var title = "People in the house"
+  /// Drawn without the card when it is already inside one.
+  var boxed = true
 
   var body: some View {
-    HStack(spacing: 12) {
-      IconBadge(systemImage: "person.2.fill")
-      Text("People in the house")
+    let row = HStack(spacing: 12) {
+      IconBadge(systemImage: "person.3.fill", tint: Theme.clay)
+      Text(title)
         .foregroundStyle(Theme.ink)
       Spacer()
-      Text("\(settings.householdSize)")
+      Text("\(count)")
         .font(.body.weight(.semibold).monospacedDigit())
         .foregroundStyle(Theme.ink)
-      Stepper("People in the house", value: $settings.householdSize, in: 1...12)
+      Stepper(title, value: $count, in: 1...HouseholdProfile.maxMembers)
         .labelsHidden()
     }
-    .pantryCard()
+    return Group {
+      if boxed { row.pantryCard() } else { row }
+    }
   }
 }

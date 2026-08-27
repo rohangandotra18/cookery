@@ -145,9 +145,9 @@ struct RecipeDetailView: View {
     } label: {
       Image(systemName: isSaved ? "star.fill" : "star")
         .font(.body.weight(.semibold))
-        .foregroundStyle(isSaved ? Theme.cream : Theme.terracotta)
+        .foregroundStyle(isSaved ? Theme.cream : Theme.amber)
         .frame(width: 44, height: 44)
-        .background(isSaved ? Theme.terracotta : Theme.terracotta.opacity(0.12), in: Circle())
+        .background(isSaved ? Theme.amber : Theme.amber.opacity(0.12), in: Circle())
         .contentShape(Circle())
     }
     .buttonStyle(.plain)
@@ -175,31 +175,40 @@ struct RecipeDetailView: View {
         cookedFeedback += 1
       }
     }
-    .buttonStyle(PrimaryButtonStyle(tint: button.isDone ? Theme.sage : Theme.terracotta))
+    .buttonStyle(PrimaryButtonStyle(tint: Theme.olive))
     .disabled(button.isDone)
   }
 
   /// Entry point to the guided cook, with the personalised time next to the
   /// nominal one.
   ///
-  /// The corpus has no cook-time field, so the nominal figure is parsed out of
-  /// the instruction prose by `RecipeTimeEstimator` — rough by construction.
-  /// The second figure is what this user has actually taken on this dish (or on
-  /// dishes like it), which is the number worth acting on once it exists.
+  /// Where the recipe states its own time that is the nominal figure; where it
+  /// does not, `RecipeTimeEstimator` parses one out of the instruction prose,
+  /// which is rough by construction. The second figure is what this user has
+  /// actually taken on this dish (or on dishes like it), which is the number
+  /// worth acting on once it exists.
   private func cookWithMe(_ detail: RecipeDetail) -> some View {
     let nominal = RecipeTimeEstimator.nominalMinutes(for: detail)
+    // The same call `CookPlan.build` makes, so this card and the guided cook
+    // it opens cannot quote two different numbers for the same dish.
     let adjusted = CookTimingMemory.shared.adjustedMinutes(
-      nominal: nominal.totalMinutes, recipeID: detail.id, category: detail.category)
+      for: nominal, recipeID: detail.id, category: detail.category)
     return VStack(alignment: .leading, spacing: 12) {
       HStack(spacing: 12) {
-        IconBadge(systemImage: "clock.fill", tint: Theme.sage)
+        IconBadge(systemImage: "clock.fill", tint: Theme.olive)
         VStack(alignment: .leading, spacing: 2) {
           Text(adjusted.copy)
             .font(.subheadline.weight(.medium))
             .foregroundStyle(Theme.ink)
             .fixedSize(horizontal: false, vertical: true)
           if nominal.unattendedMinutes > 0 {
-            Text("\(CookPlan.minutesText(nominal.activeMinutes)) of that is hands-on.")
+            // The hands-on figure has to be the personalised one too, or the
+            // card says "usually takes you about 55 min" over "40 min of that
+            // is hands-on" and the two do not add up to the same cook. The
+            // personal factor lands entirely on the hands-on part — an oven
+            // does not care how fast you chop — so the waiting is what the
+            // estimator found and the rest is what is left.
+            Text("\(CookPlan.minutesText(max(0, adjusted.minutes - nominal.unattendedMinutes))) of that is hands-on.")
               .font(.caption)
               .foregroundStyle(Theme.ink.opacity(0.5))
           } else if nominal.isRough {
@@ -222,7 +231,7 @@ struct RecipeDetailView: View {
         .foregroundStyle(Theme.cream)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 14)
-        .background(Theme.terracotta, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(Theme.olive, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
       }
       .buttonStyle(.plain)
     }
@@ -238,7 +247,7 @@ struct RecipeDetailView: View {
       if !parts.isEmpty {
         Text(parts.joined(separator: " · "))
           .font(.subheadline)
-          .foregroundStyle(Theme.sage)
+          .foregroundStyle(Theme.olive)
       }
     }
   }
@@ -272,7 +281,7 @@ struct RecipeDetailView: View {
             } icon: {
               Image(systemName: "exclamationmark.triangle.fill")
             }
-            .foregroundStyle(Theme.terracotta)
+            .foregroundStyle(Theme.amber)
           }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -313,19 +322,30 @@ struct RecipeDetailView: View {
           .fixedSize(horizontal: false, vertical: true)
       }
       Divider().overlay(Theme.rule)
-      HStack(spacing: 12) {
-        IconBadge(systemImage: "scalemass.fill")
-        VStack(alignment: .leading, spacing: 2) {
-          Text("Lead with metric")
-          Text("Puts grams and millilitres first.")
-            .font(.caption)
+      // A link rather than a control. There are three choices now, not two,
+      // and the same setting also lives in Settings — two controls for one
+      // fact is how they end up disagreeing.
+      NavigationLink { MeasureSystemSettingsView() } label: {
+        HStack(spacing: 12) {
+          IconBadge(systemImage: settings.measureSystem.icon, tint: Theme.juniper)
+          VStack(alignment: .leading, spacing: 2) {
+            Text("Measurements")
+            Text(settings.measureSystem.blurb)
+              .font(.caption)
+              .foregroundStyle(Theme.ink.opacity(0.5))
+              .fixedSize(horizontal: false, vertical: true)
+          }
+          Spacer(minLength: 12)
+          Text(settings.measureSystem.title)
+            .font(.subheadline)
             .foregroundStyle(Theme.ink.opacity(0.5))
+          Image(systemName: "chevron.right")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Theme.ink.opacity(0.3))
         }
-        Spacer(minLength: 12)
-        Toggle("Lead with metric", isOn: $settings.convertToGrams)
-          .labelsHidden()
-          .tint(Theme.sage)
+        .contentShape(Rectangle())
       }
+      .buttonStyle(.plain)
     }
     .foregroundStyle(Theme.ink)
     .pantryCard()
@@ -367,9 +387,10 @@ struct RecipeDetailView: View {
     // appearance is the most this screen should cost.
     let pantry = pantryNames
     let factor = scale(for: detail)
+    let system = settings.measureSystem
     let lines = detail.ingredients.map { ing in
       let scaled = IngredientMeasure.scaledMeasure(
-        name: ing.name, measure: ing.measure, by: factor)
+        name: ing.name, measure: ing.measure, by: factor, system: system)
       return MeasureLine(
         id: ing.id,
         name: scaled.name,
@@ -380,10 +401,10 @@ struct RecipeDetailView: View {
         },
         measure: scaled)
     }
-    // Tests exactly what gets drawn. `metricText` also drops a metric figure
+    // Tests exactly what gets drawn. `convertedText` also drops a figure
     // that is present but empty, so asking `isApproximate` directly printed
     // the footnote for rows whose column ended up saying nothing at all.
-    let anyApproximate = lines.contains { metricText($0.measure)?.hasPrefix("about") == true }
+    let anyApproximate = lines.contains { convertedText($0.measure)?.hasPrefix("about") == true }
     return VStack(alignment: .leading, spacing: 8) {
       Text("Ingredients")
         .font(.headline)
@@ -391,7 +412,7 @@ struct RecipeDetailView: View {
       ForEach(lines) { line in
         HStack(alignment: .firstTextBaseline, spacing: 8) {
           Image(systemName: line.have ? "checkmark.circle.fill" : "circle")
-            .foregroundStyle(line.have ? Theme.sage : Theme.ink.opacity(0.3))
+            .foregroundStyle(line.have ? Theme.olive : Theme.ink.opacity(0.3))
           Text(line.name)
           Spacer(minLength: 12)
           measureColumn(line.measure)
@@ -412,22 +433,22 @@ struct RecipeDetailView: View {
   /// The amount as the recipe writes it and the same amount in metric, one
   /// under the other.
   ///
-  /// Both are shown by default because the cook with cups and the cook with
-  /// scales are the same person on different days, and the old "Show in grams"
-  /// toggle made you pick one and lose the other. `convertToGrams` now only
-  /// decides which of the two is the big one. When the metric figure cannot be
-  /// worked out at all — "to taste", "a pinch", "1 sprig" — there is just the
-  /// one line, never an empty second one.
+  /// Both are shown because the cook with cups and the cook with scales are
+  /// the same person on different days, and a setting that picks one and
+  /// throws the other away is how a recipe stops matching the bag in your
+  /// hand. The measurement setting decides which of the two is the big one.
+  /// When the converted figure cannot be worked out at all — "to taste", "a
+  /// pinch", "1 sprig" — there is just the one line, never an empty second one.
   @ViewBuilder
   private func measureColumn(_ measure: ScaledMeasure) -> some View {
-    let metric = metricText(measure)
+    let converted = convertedText(measure)
     let display = measure.display.trimmingCharacters(in: .whitespaces)
     // An ingredient the corpus gave no amount for still gets a line, so the
-    // metric figure leads when there is nothing else to lead with rather than
-    // leaving the column blank with a weight sitting under it.
-    let leadMetric = metric != nil && (settings.convertToGrams || display.isEmpty)
-    let primary = leadMetric ? (metric ?? display) : display
-    let secondary: String? = leadMetric ? (display.isEmpty ? nil : display) : metric
+    // converted figure leads when there is nothing else to lead with rather
+    // than leaving the column blank with a weight sitting under it.
+    let leadsConverted = converted != nil && (settings.measureSystem.converts || display.isEmpty)
+    let primary = leadsConverted ? (converted ?? display) : display
+    let secondary: String? = leadsConverted ? (display.isEmpty ? nil : display) : converted
     VStack(alignment: .trailing, spacing: 1) {
       Text(primary)
         .foregroundStyle(Theme.ink.opacity(0.65))
@@ -446,7 +467,7 @@ struct RecipeDetailView: View {
   /// weight of a typical onion, and a cook weighing out a cake needs to know
   /// which of the two they are reading. The measures lane already writes
   /// "about" into some of them, so this only adds the word when it is missing.
-  private func metricText(_ measure: ScaledMeasure) -> String? {
+  private func convertedText(_ measure: ScaledMeasure) -> String? {
     guard let metric = measure.metric, !metric.isEmpty else { return nil }
     guard measure.isApproximate, !metric.lowercased().hasPrefix("about") else { return metric }
     return "about \(metric)"
@@ -634,7 +655,7 @@ extension RecipeDetailView {
         if let count = catalogDetail?.ratingCount, count > 0 {
           Button("See what people said") { showingRatings = true }
             .font(.caption)
-            .tint(Theme.sage)
+            .tint(Theme.olive)
         }
         Spacer(minLength: 0)
         Button {
@@ -651,7 +672,7 @@ extension RecipeDetailView {
           .font(.subheadline.weight(.medium))
         }
         .buttonStyle(.bordered)
-        .tint(Theme.terracotta)
+        .tint(Theme.amber)
       }
       if let aspects = catalogDetail?.aspects, !aspects.isEmpty {
         AspectTallyRow(aspects: aspects)
@@ -659,7 +680,7 @@ extension RecipeDetailView {
       if account.needsVerification {
         Text("Confirm your email address to rate recipes.")
           .font(.caption)
-          .foregroundStyle(Theme.terracotta)
+          .foregroundStyle(Theme.amber)
       }
     }
     .task(id: recipe.id) {
@@ -716,23 +737,23 @@ struct RatingListView: View {
                   ForEach(1...5, id: \.self) { value in
                     Image(systemName: value <= row.score ? "star.fill" : "star")
                       .font(.system(size: 10))
-                      .foregroundStyle(Theme.terracotta)
+                      .foregroundStyle(Theme.amber)
                   }
                 }
                 Spacer()
                 if let again = row.wouldCookAgain {
                   Image(systemName: again ? "arrow.clockwise.circle.fill" : "xmark.circle")
-                    .foregroundStyle(again ? Theme.sage : Theme.ink.opacity(0.3))
+                    .foregroundStyle(again ? Theme.olive : Theme.ink.opacity(0.3))
                     .accessibilityLabel(again ? "Would cook again" : "Would not cook again")
                 }
               }
               if !row.liked.isEmpty || !row.disliked.isEmpty {
                 FlowRow(spacing: 5) {
                   ForEach(row.liked, id: \.self) { slug in
-                    tag(ratings.title(of: slug), tint: Theme.sage, up: true)
+                    tag(ratings.title(of: slug), tint: Theme.olive, up: true)
                   }
                   ForEach(row.disliked, id: \.self) { slug in
-                    tag(ratings.title(of: slug), tint: Theme.terracotta, up: false)
+                    tag(ratings.title(of: slug), tint: Theme.amber, up: false)
                   }
                 }
               }

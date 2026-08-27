@@ -43,14 +43,37 @@ final class UtensilInventory {
     }
   }
 
+  // MARK: - Limits
+
+  /// The bands the steppers run in, shared with "add another" so the add can
+  /// never mint a size the stepper cannot get back to.
+  nonisolated static let inchRange: ClosedRange<Double> = 4...24
+  nonisolated static let litreRange: ClosedRange<Double> = 0.25...40
+  /// How many of one kind a kitchen may hold. Six is past any real cupboard
+  /// and it stops "Add another" from being unbounded — the substitution search
+  /// walks the inventory once per requirement per plan build.
+  nonisolated static let maxCopies = 6
+
   // MARK: - Queries
 
+  /// True when at least one is owned.
   func owns(_ utensil: Utensil) -> Bool {
     owned.contains { $0.utensil == utensil }
   }
 
+  /// Every one of this kind, roomiest first.
+  func copies(of utensil: Utensil) -> [OwnedUtensil] {
+    owned.filter { $0.utensil == utensil }
+  }
+
+  /// The one the planner would reach for: the roomiest of that kind.
+  ///
+  /// It used to be `.first`, which was the same thing while only one of each
+  /// could be owned and is an arbitrary pick now that two can. Roomiest is
+  /// what `UtensilSubstitution.bestOwned` and the batching maths already use,
+  /// so this agrees with them rather than quietly disagreeing.
   func entry(for utensil: Utensil) -> OwnedUtensil? {
-    owned.first { $0.utensil == utensil }
+    copies(of: utensil).max { Self.working($0) < Self.working($1) }
   }
 
   /// A snapshot safe to hand to the pure planning code.
@@ -58,30 +81,62 @@ final class UtensilInventory {
 
   // MARK: - Mutation
 
+  /// Adds the first of a kind. Deliberately refuses a second: a second one is
+  /// `addAnother`, so a stray tap on a toggle can never double the kitchen up.
   func add(_ utensil: Utensil) {
     guard !owns(utensil) else { return }
-    owned.append(OwnedUtensil(utensil: utensil))
-    owned = Self.sorted(owned)
+    owned = Self.sorted(owned + [OwnedUtensil(utensil: utensil)])
   }
 
-  func remove(_ utensil: Utensil) {
+  /// A second (or third) of the same kind, one size up from the roomiest you
+  /// already have — which is the reason for owning two.
+  @discardableResult
+  func addAnother(_ utensil: Utensil) -> OwnedUtensil? {
+    let existing = copies(of: utensil)
+    guard !existing.isEmpty, existing.count < Self.maxCopies else { return nil }
+    var next = OwnedUtensil(utensil: utensil)
+    switch existing.first?.capacity ?? utensil.nominalCapacity {
+    case .diameter(let inches):
+      next.inches = min(Self.inchRange.upperBound, inches + 2)
+    case .volume(let litres):
+      next.litres = min(Self.litreRange.upperBound, litres + 1)
+    case nil:
+      break
+    }
+    owned = Self.sorted(owned + [next])
+    return next
+  }
+
+  /// Every one of this kind. The toggle's other half.
+  func removeAll(of utensil: Utensil) {
     owned.removeAll { $0.utensil == utensil }
   }
 
+  /// One particular pan, by identity — which is the only way to say "the small
+  /// skillet" once there are two.
+  func remove(id: UUID) {
+    owned.removeAll { $0.id == id }
+  }
+
   func toggle(_ utensil: Utensil) {
-    if owns(utensil) { remove(utensil) } else { add(utensil) }
+    if owns(utensil) { removeAll(of: utensil) } else { add(utensil) }
   }
 
-  /// Sets the diameter of a pan. Ignored for anything not measured that way,
-  /// because a 12-inch stockpot is a number nobody can act on.
-  func setInches(_ inches: Double?, for utensil: Utensil) {
-    guard let idx = owned.firstIndex(where: { $0.utensil == utensil }) else { return }
-    owned[idx].inches = inches.map { min(24, max(4, $0)) }
+  /// Sets the diameter of one pan. Keyed by id, not by kind: with two skillets
+  /// on screen, a kind-keyed setter moved whichever row happened to be first
+  /// however hard you pressed the other one's stepper.
+  ///
+  /// Deliberately does not re-sort. `sorted` puts the roomiest of a kind
+  /// first, so re-sorting here would slide the row out from under the finger
+  /// mid-stepper and the next tap would land on the other pan.
+  func setInches(_ inches: Double?, forID id: UUID) {
+    guard let idx = owned.firstIndex(where: { $0.id == id }) else { return }
+    owned[idx].inches = inches.map { min(Self.inchRange.upperBound, max(Self.inchRange.lowerBound, $0)) }
   }
 
-  func setLitres(_ litres: Double?, for utensil: Utensil) {
-    guard let idx = owned.firstIndex(where: { $0.utensil == utensil }) else { return }
-    owned[idx].litres = litres.map { min(40, max(0.25, $0)) }
+  func setLitres(_ litres: Double?, forID id: UUID) {
+    guard let idx = owned.firstIndex(where: { $0.id == id }) else { return }
+    owned[idx].litres = litres.map { min(Self.litreRange.upperBound, max(Self.litreRange.lowerBound, $0)) }
   }
 
   /// Back to the starting kitchen. Offered in the editor, not automatic.
@@ -129,10 +184,29 @@ final class UtensilInventory {
     }
   }
 
+  /// Catalogue order, then roomiest first inside a kind, then id.
+  ///
+  /// The id tie-break is not decoration. `sorted(by:)` is not a stable sort,
+  /// and two rows of the same kind and size compare equal in both directions —
+  /// so without a final tie-break the two skillets traded places every time
+  /// the file was read, for no reason the user could see.
   nonisolated private static func sorted(_ rows: [OwnedUtensil]) -> [OwnedUtensil] {
     let order = Dictionary(
       uniqueKeysWithValues: Utensil.allCases.enumerated().map { ($0.element, $0.offset) })
-    return rows.sorted { (order[$0.utensil] ?? 0) < (order[$1.utensil] ?? 0) }
+    return rows.sorted { a, b in
+      let left = order[a.utensil] ?? 0
+      let right = order[b.utensil] ?? 0
+      if left != right { return left < right }
+      let roomA = working(a)
+      let roomB = working(b)
+      if roomA != roomB { return roomA > roomB }
+      return a.id.uuidString < b.id.uuidString
+    }
+  }
+
+  /// How much this one holds, for ordering. 0 for anything with no size.
+  nonisolated static func working(_ owned: OwnedUtensil) -> Double {
+    owned.capacity?.workingGrams ?? 0
   }
 
   // MARK: - Persistence
@@ -182,11 +256,30 @@ final class UtensilInventory {
     }
   }
 
+  /// The file format did not change when a kitchen was allowed two skillets,
+  /// and the store key did not move. A second skillet is a second row with the
+  /// same `"utensil":"skillet"` string and a different id, which is a shape
+  /// `Snapshot` already had — so there is nothing to migrate and the instinct
+  /// to bump this to `_v2` would only throw away everyone's sizes.
+  ///
+  /// Two cheap guards on the way in. A duplicate id would make `ForEach` drop
+  /// a row and `remove(id:)` delete two at once, and an uncapped kind would
+  /// make every plan build walk a list nobody meant to have.
   private static func load() -> (owned: [OwnedUtensil], seeded: Bool) {
     guard let data = FileStore.read(key: storeKey),
       let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data)
     else { return ([], false) }
-    return (sorted(snapshot.rows.compactMap(\.resolved)), snapshot.seeded)
+    var seenIDs: Set<UUID> = []
+    var perKind: [Utensil: Int] = [:]
+    var rows: [OwnedUtensil] = []
+    for row in sorted(snapshot.rows.compactMap(\.resolved)) {
+      guard seenIDs.insert(row.id).inserted else { continue }
+      let count = perKind[row.utensil, default: 0]
+      guard count < maxCopies else { continue }
+      perKind[row.utensil] = count + 1
+      rows.append(row)
+    }
+    return (rows, snapshot.seeded)
   }
 
   private func save() {

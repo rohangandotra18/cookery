@@ -46,6 +46,17 @@ struct HouseholdMember: Codable, Identifiable, Equatable, Sendable {
     try container.encode(diets.map(\.rawValue), forKey: .diets)
   }
 
+  /// True for a seat the head count created that nobody has filled in.
+  ///
+  /// Worth a name of its own because a blank seat is not a person: it must not
+  /// be offered as "who is holding this phone", must not switch on row
+  /// attribution, and must not count as local data that blocks restoring a
+  /// household from a backup.
+  var isBlank: Bool {
+    name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      && allergens.isEmpty && diets.isEmpty
+  }
+
   /// Name to show when the member was added without typing one.
   var displayName: String {
     let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)

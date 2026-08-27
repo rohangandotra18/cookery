@@ -129,6 +129,23 @@ _GAME_FALSE_FRIENDS = {"goat cheese", "goats cheese", "goat's cheese",
                        "goat milk", "goats milk", "goat's milk",
                        "goat butter", "goat yogurt", "goat curd"}
 
+# Plant foods that carry a dairy word, and would otherwise make a vegan dish
+# vegetarian. Same idea as `_GAME_FALSE_FRIENDS` one list up: a coconut milk
+# curry is vegan, and "milk" matching inside "coconut milk" said otherwise.
+# `VEGAN_FALSE_FRIENDS` in server/worker/src/index.js and
+# `GroceryAisle.falseFriends` in the iOS app are the same list; the three
+# classifiers have to agree.
+_VEGAN_FALSE_FRIENDS = {"coconut milk", "coconut cream", "coconut butter",
+                        "coconut yogurt", "coconut yoghurt", "almond milk",
+                        "almond butter", "soy milk", "soya milk", "oat milk",
+                        "rice milk", "cashew milk", "cashew butter",
+                        "hemp milk", "peanut butter", "nut butter",
+                        "seed butter", "cocoa butter", "shea butter",
+                        "milk thistle", "cream of tartar",
+                        "buttermilk substitute", "butternut", "butterhead",
+                        "vegan butter", "vegan cheese", "vegan cream",
+                        "plant milk", "nutritional yeast"}
+
 # Animal-derived ingredients that are not what the dish is *about*, but which
 # do rule out the vegetarian labels. A lard biscuit is not a vegetarian recipe
 # and it is not a pork recipe either — it is baking, and this list is what stops
@@ -195,6 +212,13 @@ def classify(name: str, ingredients: list[str] | None = None) -> str:
     for friend in _GAME_FALSE_FRIENDS:
         flesh_text = flesh_text.replace(friend, " ")
 
+    # The same text again with the plant foods that carry a dairy word taken
+    # out, for the `_VEGAN_BLOCKERS` test only. `ing_text` stays intact for
+    # everything else, which is why this is a third string.
+    dairy_text = ing_text
+    for friend in _VEGAN_FALSE_FRIENDS:
+        dairy_text = dairy_text.replace(friend, " ")
+
     veg_hint = _has(n, _VEGETARIAN_HINT)
 
     def meat_in_ingredients() -> bool:
@@ -230,7 +254,21 @@ def classify(name: str, ingredients: list[str] | None = None) -> str:
     if _has(n, _DESSERT_WEAK) and not _has(n, _SAVOURY_GUARD):
         return "Dessert"
 
-    if _has(n, _VEGAN):
+    # A vegan-sounding title is believed only when the ingredient list does not
+    # contradict it. "Tofu Curry" made with fish sauce is not a vegan dish, and
+    # answering the category off the title alone is the same mistake that once
+    # filed lard biscuits as vegetarian: a claim accepted without establishing
+    # the negative. With no ingredients there is nothing to check it against,
+    # and the title is the only evidence there is. The Worker's own copy in
+    # server/worker/src/index.js guards this rule the same way.
+    if _has(n, _VEGAN) and not (
+        ingredients
+        and (
+            _has(dairy_text, _VEGAN_BLOCKERS)
+            or _has(ing_text, _NON_VEGETARIAN_TRACE)
+            or meat_in_ingredients()
+        )
+    ):
         return "Vegan"
 
     # 4. A vegetarian-sounding title. Believed only when there is no ingredient
@@ -291,8 +329,13 @@ def classify(name: str, ingredients: list[str] | None = None) -> str:
         if _has(ing_text, _NON_VEGETARIAN_TRACE):
             return "Side"
 
+        # Soy protein says the dish is plant-based, not that it is vegan: a tofu
+        # curry finished with butter is vegetarian. Same guard as the title rule
+        # above, and needed in both places — the title rule sends "Tofu Curry"
+        # here rather than answering it, so a check in only one of them leaves
+        # the case open.
         if _has(ing_text, {"tofu", "tempeh", "seitan"}):
-            return "Vegan"
+            return "Vegetarian" if _has(dairy_text, _VEGAN_BLOCKERS) else "Vegan"
 
         # Meatless, and nothing else has claimed it.
         #
@@ -303,7 +346,7 @@ def classify(name: str, ingredients: list[str] | None = None) -> str:
         # pickles and preserves went to Side on their titles, and anything
         # carrying lard, stock or gelatin was sent to Side above. What reaches
         # here really is a meatless dish, so it gets a meatless label.
-        return "Vegetarian" if _has(ing_text, _VEGAN_BLOCKERS) else "Vegan"
+        return "Vegetarian" if _has(dairy_text, _VEGAN_BLOCKERS) else "Vegan"
 
     return "Starter"
 
@@ -343,6 +386,23 @@ if __name__ == "__main__":
         # And the genuine vegetarian/vegan split still works.
         ("Creamy Mushroom Bake", ["mushrooms", "cream", "butter"], "Vegetarian"),
         ("Chickpea Stew", ["chickpeas", "tomato", "onion"], "Vegan"),
+
+        # A vegan-sounding *title* over an ingredient list that contradicts it.
+        # None of these reached the ingredient rules before, because the title
+        # rule answered "Vegan" first — and the Python twin kept answering it
+        # after the Worker had stopped, which is the drift the parity check is
+        # meant to catch and did not.
+        ("Vegan Bowl", ["ground chicken", "tomato", "beans"], "Chicken"),
+        ("Tofu Stew", ["beef mince", "carrot"], "Beef"),
+        ("Seitan Salad", ["prawn", "rocket"], "Seafood"),
+        ("Plant-based Dinner", ["salmon", "dill"], "Seafood"),
+        ("Tofu Curry", ["tofu", "fish sauce", "rice"], "Side"),
+        ("Tofu Curry", ["tofu", "butter", "onion"], "Vegetarian"),
+        ("Tempeh Salad", ["tempeh", "cheese", "lettuce"], "Vegetarian"),
+        # Still vegan when nothing contradicts it, title or ingredients.
+        ("Tofu Curry", ["tofu", "coconut milk", "rice"], "Vegan"),
+        ("Vegan Chili", ["beans", "tomato", "cumin"], "Vegan"),
+        ("Vegan Brownies", [], "Dessert"),
 
         # Words the Python and JS twins have already drifted on once: the
         # original 20 cases avoided every one of them, so the parity check

@@ -45,7 +45,7 @@ struct NudgeSheet: View {
           } else {
             noteField
             VStack(alignment: .leading, spacing: 8) {
-              SectionLabel("Missing from the pantry", color: Theme.terracotta)
+              SectionLabel("Missing from the pantry", color: Theme.amber)
               VStack(spacing: 0) {
                 // Keyed by position, not name: a recipe can legitimately list
                 // the same ingredient twice (salt for two steps), and duplicate
@@ -82,7 +82,7 @@ struct NudgeSheet: View {
 
   private var noteField: some View {
     VStack(alignment: .leading, spacing: 6) {
-      SectionLabel("Add a note", color: Theme.sage)
+      SectionLabel("Add a note", color: Theme.olive)
       TextField("Optional — \"before 6pm\"", text: $note, axis: .vertical)
         .textFieldStyle(.pantry)
         .lineLimit(1...3)
@@ -114,11 +114,11 @@ struct NudgeSheet: View {
         if alreadySent {
           Label("Asked", systemImage: "checkmark")
             .font(.caption.weight(.semibold))
-            .foregroundStyle(Theme.sage)
+            .foregroundStyle(Theme.olive)
         } else {
           Label("Ask", systemImage: "bell.badge")
             .font(.caption.weight(.semibold))
-            .foregroundStyle(Theme.terracotta)
+            .foregroundStyle(Theme.amber)
         }
       }
       .padding(.vertical, 10)
@@ -174,7 +174,7 @@ struct NudgeBanner: View {
   var body: some View {
     if !nudges.isEmpty {
       VStack(alignment: .leading, spacing: 8) {
-        SectionLabel("Needed now", color: Theme.terracotta)
+        SectionLabel("Needed now", color: Theme.amber)
         VStack(spacing: 0) {
           ForEach(Array(nudges.enumerated()), id: \.element.id) { index, nudge in
             row(nudge)
@@ -190,7 +190,7 @@ struct NudgeBanner: View {
     HStack(spacing: 10) {
       Image(systemName: "bell.badge.fill")
         .font(.caption)
-        .foregroundStyle(Theme.terracotta)
+        .foregroundStyle(Theme.amber)
       VStack(alignment: .leading, spacing: 1) {
         Text(nudge.displayName)
           .font(.subheadline.weight(.medium))
@@ -203,7 +203,7 @@ struct NudgeBanner: View {
       Button("I've got it") { onAcknowledge(nudge) }
         .font(.caption.weight(.semibold))
         .buttonStyle(.plain)
-        .foregroundStyle(Theme.sage)
+        .foregroundStyle(Theme.olive)
       // A real button, because a swipe action here never appeared.
       //
       // `.swipeActions` only does anything on a row inside a `List`, and this

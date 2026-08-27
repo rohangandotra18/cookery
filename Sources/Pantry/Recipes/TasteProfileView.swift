@@ -143,7 +143,7 @@ struct TasteProfileView: View {
         // somebody in a group on that evidence and recommending badly.
         Text("Rate \(profile.needsMore) more recipe\(profile.needsMore == 1 ? "" : "s") and Cookery can group you with people who cook like you.")
           .font(.caption)
-          .foregroundStyle(Theme.terracotta)
+          .foregroundStyle(Theme.amber)
       } else {
         Text("Built from \(profile.ratingCount) rating\(profile.ratingCount == 1 ? "" : "s").")
           .font(.caption)
@@ -171,7 +171,7 @@ struct TasteProfileView: View {
           // should read that way.
           Text("\(Int((group.affinity * 100).rounded()))%")
             .font(.caption.weight(.semibold))
-            .foregroundStyle(Theme.sage)
+            .foregroundStyle(Theme.olive)
         }
         .padding(.vertical, 6)
         Divider().opacity(0.4)
@@ -192,8 +192,8 @@ struct TasteProfileView: View {
           }
           .padding(.horizontal, 9)
           .padding(.vertical, 5)
-          .background((readable.positive ? Theme.sage : Theme.terracotta).opacity(0.12), in: Capsule())
-          .foregroundStyle(readable.positive ? Theme.sage : Theme.terracotta)
+          .background((readable.positive ? Theme.olive : Theme.amber).opacity(0.12), in: Capsule())
+          .foregroundStyle(readable.positive ? Theme.olive : Theme.amber)
         }
       }
     }
@@ -225,7 +225,7 @@ struct TasteProfileView: View {
                   Text("\(minutes) min").font(.caption).foregroundStyle(Theme.ink.opacity(0.45))
                 }
                 if let count = recipe.groupRatings, taste.basis == "taste-group" {
-                  Text("\(count) in your group").font(.caption).foregroundStyle(Theme.sage)
+                  Text("\(count) in your group").font(.caption).foregroundStyle(Theme.olive)
                 }
               }
             }

@@ -159,7 +159,7 @@ struct RecipesView: View {
         if opening != nil {
           ZStack {
             Theme.ink.opacity(0.2).ignoresSafeArea()
-            ProgressView().tint(Theme.terracotta)
+            ProgressView().tint(Theme.olive)
           }
         }
       }
@@ -231,7 +231,7 @@ struct RecipesView: View {
         .font(.body.weight(.semibold))
         .foregroundStyle(Theme.cream)
         .frame(width: 44, height: 44)
-        .background(Theme.sage, in: Circle())
+        .background(Theme.olive, in: Circle())
         .contentShape(Circle())
     }
     .buttonStyle(.plain)
@@ -350,7 +350,7 @@ struct RecipesView: View {
     let items = surfaced
     if !items.isEmpty {
       VStack(alignment: .leading, spacing: 10) {
-        sectionHeader("Coming up", color: Theme.terracotta) { EmptyView() }
+        sectionHeader("Coming up", color: Theme.amber) { EmptyView() }
         VStack(spacing: 10) {
           ForEach(items) { item in surfacedCard(item) }
         }
@@ -366,7 +366,7 @@ struct RecipesView: View {
           Text(item.kicker.uppercased())
             .font(.caption2.weight(.bold))
             .tracking(0.8)
-            .foregroundStyle(Theme.terracotta)
+            .foregroundStyle(Theme.amber)
           Text(item.meal.recipeName)
             .font(.body.weight(.semibold))
             .foregroundStyle(Theme.ink)
@@ -457,7 +457,7 @@ struct RecipesView: View {
         .foregroundStyle(filter.activeCount > 0 ? Theme.cream : Theme.ink.opacity(0.7))
         .padding(.horizontal, 14)
         .frame(minHeight: 38)
-        .background(filter.activeCount > 0 ? Theme.terracotta : Theme.cream, in: Capsule())
+        .background(filter.activeCount > 0 ? Theme.olive : Theme.cream, in: Capsule())
         .overlay(Capsule().stroke(Theme.rule, lineWidth: filter.activeCount > 0 ? 0 : 1))
         .contentShape(Capsule())
       }
@@ -478,7 +478,7 @@ struct RecipesView: View {
           filter = filter.toggling(entry.facet, entry.slug)
           startLoad()
         } label: {
-          removableChip(catalog.title(of: entry.facet, slug: entry.slug), tint: Theme.terracotta)
+          removableChip(catalog.title(of: entry.facet, slug: entry.slug), tint: Theme.olive)
         }
         .buttonStyle(.plain)
       }
@@ -509,9 +509,9 @@ struct RecipesView: View {
       HStack {
         Spacer()
         if loadingMore {
-          ProgressView().tint(Theme.terracotta)
+          ProgressView().tint(Theme.olive)
         } else {
-          Text("Show more").font(.subheadline.weight(.medium)).foregroundStyle(Theme.sage)
+          Text("Show more").font(.subheadline.weight(.medium)).foregroundStyle(Theme.olive)
         }
         Spacer()
       }
@@ -555,7 +555,7 @@ struct RecipesView: View {
   private var recipeResults: some View {
     if loading && results.isEmpty {
       HStack(spacing: 10) {
-        ProgressView().tint(Theme.terracotta)
+        ProgressView().tint(Theme.olive)
         Text("Finding recipes…")
           .font(.subheadline)
           .foregroundStyle(Theme.ink.opacity(0.6))
@@ -593,13 +593,11 @@ struct RecipesView: View {
     }
   }
 
-  /// One browse result as a grid card, with whatever the catalogue row knew
-  /// about it. A row that never came through the catalogue — a search hit, a
-  /// pantry ranking — gets the card without the time pill or the play glyph.
+  /// One browse result as a grid card. The time rides on the row itself now,
+  /// so search hits and pantry rankings draw the same pill browse results do;
+  /// `catalogInfo` is still the only source of the play glyph.
   private func gridCard(_ row: RankedRecipe) -> some View {
-    let info = catalogInfo[row.id]
-    return RecipeGridCard(
-      recipe: row, timeLabel: info?.timeLabel, hasVideo: info?.hasVideo ?? false)
+    RecipeGridCard(recipe: row, hasVideo: catalogInfo[row.id]?.hasVideo ?? false)
   }
 
   // MARK: - 3. This week
@@ -607,7 +605,7 @@ struct RecipesView: View {
   @ViewBuilder
   private var weekSection: some View {
     VStack(alignment: .leading, spacing: 10) {
-      sectionHeader("This week", color: Theme.sage) {
+      sectionHeader("This week", color: Theme.olive) {
         Menu {
           // No "Add a meal" here: the + button sits thirty points away in
           // the header, always visible. The same action in two spots reads
@@ -659,7 +657,7 @@ struct RecipesView: View {
 
       if building {
         HStack(spacing: 10) {
-          ProgressView().tint(Theme.terracotta)
+          ProgressView().tint(Theme.olive)
           Text("Building from the pantry…")
             .font(.subheadline)
             .foregroundStyle(Theme.ink.opacity(0.6))
@@ -684,7 +682,7 @@ struct RecipesView: View {
         }
         .buttonStyle(.pantryPill)
         Button("Build from pantry") { Task { await buildWeek() } }
-          .buttonStyle(PillButtonStyle(tint: Theme.sage))
+          .buttonStyle(PillButtonStyle(tint: Theme.olive))
       }
     }
   }
@@ -696,7 +694,7 @@ struct RecipesView: View {
         Text(day.uppercased())
           .font(.caption.weight(.bold))
           .tracking(0.8)
-          .foregroundStyle(meal == nil ? Theme.ink.opacity(0.3) : Theme.sage)
+          .foregroundStyle(meal == nil ? Theme.ink.opacity(0.3) : Theme.olive)
           .frame(width: 40, alignment: .leading)
 
         if let meal {
@@ -716,7 +714,7 @@ struct RecipesView: View {
               Text("Add a dish")
                 .font(.subheadline)
             }
-            .foregroundStyle(Theme.terracotta)
+            .foregroundStyle(Theme.olive)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
           }
@@ -790,7 +788,7 @@ struct RecipesView: View {
       GroceryListView(model: model)
     } label: {
       HStack(spacing: 12) {
-        IconBadge(systemImage: "basket.fill", tint: Theme.sage)
+        IconBadge(systemImage: "basket.fill", tint: Theme.olive)
         Text("Grocery list")
           .font(.body.weight(.semibold))
           .foregroundStyle(Theme.ink)
@@ -931,7 +929,8 @@ struct RecipesView: View {
         // listing row carries no ingredient list, and claiming a match score
         // from one would be inventing it.
         haveCount: -1,
-        totalCount: recipe.ingredientCount)
+        totalCount: recipe.ingredientCount,
+        minutes: recipe.minutes)
     }
   }
 
@@ -982,9 +981,27 @@ struct RecipesView: View {
   }
 
   private func servingsCaption(_ meal: PlannedMeal) -> String {
-    let base = "Serves \(meal.servings)"
-    guard let author = share.attribution(for: meal.addedBy) else { return base }
-    return "\(base) · added by \(author)"
+    var parts = ["Serves \(meal.servings)"]
+    if let time = plannedTime(meal) { parts.append(time) }
+    if let author = share.attribution(for: meal.addedBy) {
+      parts.append("added by \(author)")
+    }
+    return parts.joined(separator: " · ")
+  }
+
+  /// The cook time for a planned dish, read off the copy already on disk.
+  ///
+  /// `PlannedMeal` deliberately does not carry a time. It is a CloudKit-synced
+  /// row, and a new field on one is a sync concern for a number that is
+  /// already sitting in `SavedRecipeStore` — every planned dish is written
+  /// there by `keepScheduled`. A dish merged in from another phone may have no
+  /// local copy until the next launch, and then its row simply reads without
+  /// a time rather than waiting for one.
+  private func plannedTime(_ meal: PlannedMeal) -> String? {
+    guard !meal.recipeID.isEmpty,
+      let detail = SavedRecipeStore.shared.detail(id: meal.recipeID)
+    else { return nil }
+    return RecipeTime.label(detail.minutes)
   }
 
   /// Re-screens the planned dishes against the *local* allergy profile.
@@ -1219,7 +1236,7 @@ struct RecipeFilterSheet: View {
           ? (single ? "largecircle.fill.circle" : "checkmark.circle.fill")
           : "circle")
           .font(.body)
-          .foregroundStyle(isOn ? Theme.sage : Theme.ink.opacity(0.25))
+          .foregroundStyle(isOn ? Theme.olive : Theme.ink.opacity(0.25))
       }
       .contentShape(Rectangle())
     }

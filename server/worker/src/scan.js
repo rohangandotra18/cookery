@@ -962,7 +962,17 @@ export async function resolveAgainstCatalogue(env, items) {
   return items;
 }
 
-export async function handleScan(request, env) {
+/**
+ * A scan.
+ *
+ * `viewer` resolves the signed-in user, and is supplied by the router. It is
+ * a parameter rather than a direct `currentUser` call because the paths that
+ * spend model neurons are the ones that need an account, and the tests below
+ * exercise the parsing — model envelopes, receipt lines, truncation salvage —
+ * against an `env` that has no `DB` to look a session up in. The router
+ * always passes it; see `index.js`.
+ */
+export async function handleScan(request, env, { viewer = null } = {}) {
   if (request.method !== "POST") {
     return { status: 405, body: { error: "method_not_allowed" } };
   }
@@ -983,6 +993,17 @@ export async function handleScan(request, env) {
   // spent.
   if (!env.AI && !read.length) {
     return { status: 503, body: { error: "vision_unavailable", message: "No AI binding on this deployment." } };
+  }
+  // Everything except a phone-read shelf goes on to call a model, and a model
+  // call spends the deployment's daily neurons. The Worker URL ships in the
+  // app binary — the same reason /seed is gated — so an ungated model call is
+  // anybody's to spend, and when they are gone every real scan answers
+  // `vision_unavailable`. The `read` path costs nothing and stays open.
+  if (viewer && !read.length && !(await viewer())) {
+    return {
+      status: 401,
+      body: { error: "sign_in_required", message: "Sign in to Cookery to scan." },
+    };
   }
   if (!lines.length && !read.length) {
     if (!bytes || bytes.length === 0) {

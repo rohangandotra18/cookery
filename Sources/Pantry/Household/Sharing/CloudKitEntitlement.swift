@@ -47,8 +47,7 @@ enum CloudKitEntitlement {
     // CloudKit service while listing a different set of containers — that
     // combination traps just the same, because the trap is about *this*
     // identifier not being in the process's entitlements.
-    let services = entitlements["com.apple.developer.icloud-services"] as? [String] ?? []
-    guard services.contains("CloudKit") || services.contains("CloudKit-Anonymous") else {
+    guard grantsCloudKit(entitlements["com.apple.developer.icloud-services"]) else {
       return false
     }
     let containers =
@@ -59,6 +58,41 @@ enum CloudKitEntitlement {
       if grant.hasSuffix("*") { return identifier.hasPrefix(grant.dropLast()) }
       return grant == identifier
     }
+  }
+
+  /// Whether the services grant covers CloudKit, in either shape Apple writes.
+  ///
+  /// This is the bug that made sharing dead on real hardware, and it is worth
+  /// being exact about. The check used to be `as? [String]`, which reads the
+  /// shape a hand-written entitlements file has:
+  ///
+  ///     <key>com.apple.developer.icloud-services</key>
+  ///     <array><string>CloudKit</string></array>
+  ///
+  /// An **Xcode-managed** development profile does not write that. It writes a
+  /// bare wildcard string:
+  ///
+  ///     <key>com.apple.developer.icloud-services</key>
+  ///     <string>*</string>
+  ///
+  /// which is what "iOS Team Provisioning Profile: com.aptoswasthy.cookery"
+  /// on this team actually contains. The array cast returned nil, the grant
+  /// read as empty, and `isPresent` was false on a correctly signed device
+  /// build — so the sharing screen reported "not available in this build"
+  /// forever and the switch could never be turned on. The container list is
+  /// an array in the same profile, which is why only this half failed.
+  ///
+  /// Still fails closed: nil, a number, a dictionary and an unrelated string
+  /// all report no grant. The wildcard is trusted because the OS treats it as
+  /// one — it is Apple's own spelling of "every service on this app id" — and
+  /// the container check below is the second gate either way.
+  static func grantsCloudKit(_ value: Any?) -> Bool {
+    func names(_ name: String) -> Bool {
+      name == "*" || name == "CloudKit" || name == "CloudKit-Anonymous"
+    }
+    if let list = value as? [String] { return list.contains(where: names) }
+    if let single = value as? String { return names(single) }
+    return false
   }
 
   /// A `.mobileprovision` is a CMS blob with an XML plist buried in it. Rather

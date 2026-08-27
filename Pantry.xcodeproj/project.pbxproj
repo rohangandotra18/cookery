@@ -102,6 +102,7 @@
 		B53F32FF4CA5E812F0A755B3 /* RecipeService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAADB6517175056D89AA6557 /* RecipeService.swift */; };
 		B7601F6629B96ADA80104B5E /* ShelfFrameReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEC88432A62210A34309DC9F /* ShelfFrameReader.swift */; };
 		B807F86A277E6667472F618F /* RecipeDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4810FAC9692775397DA3117 /* RecipeDetail.swift */; };
+		B9494D285B927D14C295A582 /* StorePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F017FBFE8348AA5B171E9B6A /* StorePickerView.swift */; };
 		BB515705EB9BCC5462FB2B5E /* CookCoachTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BFFB8391482993286AC2815 /* CookCoachTests.swift */; };
 		BFC846A53248F171368C0549 /* RecipeIngredient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4EB262BF5B032474CBB9D58 /* RecipeIngredient.swift */; };
 		BFF0958F25BBD462537FA1FC /* ScanOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEDF3C3D686933613A015CC4 /* ScanOverlay.swift */; };
@@ -117,6 +118,7 @@
 		CDEA3942F49F7D31B88253B8 /* HouseholdTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 032856B388C3EA88649BB54A /* HouseholdTransport.swift */; };
 		D0C26D9E136BC6D798255CDF /* NudgeSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 233A02F2590D31AA27440AA8 /* NudgeSheet.swift */; };
 		D1DCA1B48889C4B85B2DFC49 /* MealPlanBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 404ED6B89D114D965FC57761 /* MealPlanBuilder.swift */; };
+		D51345FEA59751B187B689A9 /* GroceryStoreDirectory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 664B8B1B78A748FB6545A425 /* GroceryStoreDirectory.swift */; };
 		D8917F1A5524DB06C6C8641F /* RecipeSuggestionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A784BF8B0A9FCABD52D9D2C1 /* RecipeSuggestionTests.swift */; };
 		D96C2059FAC10FD720BEBD23 /* FuzzyMatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24B810C86ED2A13132C2657D /* FuzzyMatch.swift */; };
 		E0467FC57F04AFFE22B999AE /* ScanService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 809E7D8CA9052368CE1EFAE9 /* ScanService.swift */; };
@@ -226,6 +228,7 @@
 		607BA75B68B4FFDF83656A2C /* RecipeCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeCatalog.swift; sourceTree = "<group>"; };
 		646ED0D78C56C0319EEFEBFF /* SyncStamp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncStamp.swift; sourceTree = "<group>"; };
 		64BF7F488983CD8B11B05E28 /* GroceryAisle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroceryAisle.swift; sourceTree = "<group>"; };
+		664B8B1B78A748FB6545A425 /* GroceryStoreDirectory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroceryStoreDirectory.swift; sourceTree = "<group>"; };
 		666CD9893D740D550D5181A4 /* ShareViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		675406679228F599C96823F9 /* HouseholdShareView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseholdShareView.swift; sourceTree = "<group>"; };
 		67A194EED39192250B04CCBD /* HouseholdProfileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HouseholdProfileTests.swift; sourceTree = "<group>"; };
@@ -294,6 +297,7 @@
 		EDE58EABBD4BE2619836BD07 /* PrepLead.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrepLead.swift; sourceTree = "<group>"; };
 		EEA0148B074CF4E040E48FA0 /* RatingSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RatingSheet.swift; sourceTree = "<group>"; };
 		EFB860C2531ED29DFD3AEA68 /* PantryTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = PantryTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		F017FBFE8348AA5B171E9B6A /* StorePickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorePickerView.swift; sourceTree = "<group>"; };
 		FA43454D24490417D2A8C7C8 /* PantryModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PantryModel.swift; sourceTree = "<group>"; };
 		FAADB6517175056D89AA6557 /* RecipeService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeService.swift; sourceTree = "<group>"; };
 		FC93C703A93D63E87F5EDF09 /* RecipeGridCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecipeGridCard.swift; sourceTree = "<group>"; };
@@ -614,8 +618,10 @@
 			isa = PBXGroup;
 			children = (
 				3A17437FD7EAFA0D65C3EC85 /* GroceryStoreBias.swift */,
+				664B8B1B78A748FB6545A425 /* GroceryStoreDirectory.swift */,
 				451704C43014AD0FE9AE12ED /* HouseholdSettings.swift */,
 				2ACA7C1594A78B88FDC6885F /* SettingsView.swift */,
+				F017FBFE8348AA5B171E9B6A /* StorePickerView.swift */,
 			);
 			path = Settings;
 			sourceTree = "<group>";
@@ -798,6 +804,7 @@
 				A63BC5B03FDB59D71DE157C7 /* GroceryListStore.swift in Sources */,
 				1F22624C9DD6EAF0C0DA072C /* GroceryListView.swift in Sources */,
 				E75D43170E4A0E6B11708EF1 /* GroceryStoreBias.swift in Sources */,
+				D51345FEA59751B187B689A9 /* GroceryStoreDirectory.swift in Sources */,
 				48203EE4E041BE6413B7268D /* GuidedCookView.swift in Sources */,
 				29495910768EB25866563AF5 /* HouseholdMember.swift in Sources */,
 				80F87ABA577AF94C40EFDFE1 /* HouseholdMerge.swift in Sources */,
@@ -866,6 +873,7 @@
 				116A7CBD5004AD3F6327675C /* ShelfFusion.swift in Sources */,
 				3954E708A2F221F1FA275155 /* SignInView.swift in Sources */,
 				3092349E6D2E128B415783B8 /* StepTextScaler.swift in Sources */,
+				B9494D285B927D14C295A582 /* StorePickerView.swift in Sources */,
 				00ED6D99EA3A8FDFBB77149A /* SyncStamp.swift in Sources */,
 				C1E9DBBA8936034F1590F12C /* TasteProfileView.swift in Sources */,
 				714BBB4AF1A5633A89410227 /* Theme.swift in Sources */,

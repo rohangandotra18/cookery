@@ -58,7 +58,7 @@ struct PantryHomeView: View {
         if !isSearching {
           if !model.expiring.isEmpty {
             Section {
-              statusStrip(title: "Use soon", color: Theme.terracotta, items: model.expiring)
+              statusStrip(title: "Use soon", color: Theme.amber, items: model.expiring)
                 .padding(.bottom, 12)
                 .plainRow(insets: pageInsets)
             }
@@ -66,7 +66,7 @@ struct PantryHomeView: View {
           if !model.lowStock.isEmpty {
             Section {
               statusStrip(
-                title: "Running low", color: Theme.sage, items: model.lowStock,
+                title: "Running low", color: Theme.olive, items: model.lowStock,
                 showsAddToList: true
               )
               .padding(.bottom, 12)
@@ -148,7 +148,7 @@ struct PantryHomeView: View {
                       mine ? "Unfavourite" : "Favourite",
                       systemImage: mine ? "star.slash" : "star")
                   }
-                  .tint(Theme.terracotta)
+                  .tint(Theme.amber)
                 }
               }
             }
@@ -313,7 +313,7 @@ struct PantryHomeView: View {
         } label: {
           Image(systemName: listed ? "checkmark.circle.fill" : "plus.circle")
             .font(.body)
-            .foregroundStyle(listed ? Theme.sage : color)
+            .foregroundStyle(listed ? Theme.olive : color)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(
@@ -370,7 +370,7 @@ struct PantryHomeView: View {
             if model.isMyFavourite(item) {
               Image(systemName: "star.fill")
                 .font(.caption2)
-                .foregroundStyle(Theme.terracotta)
+                .foregroundStyle(Theme.amber)
                 .accessibilityLabel("One of your favourites")
             }
           }
@@ -382,7 +382,7 @@ struct PantryHomeView: View {
           if let others = favouriteCaption(item) {
             Text(others)
               .font(.caption2)
-              .foregroundStyle(Theme.terracotta.opacity(0.85))
+              .foregroundStyle(Theme.amber.opacity(0.85))
           }
         }
         Spacer()
@@ -428,7 +428,9 @@ struct EditItemSheet: View {
   let item: PantryItem
   var model: PantryModel
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.openURL) private var openURL
   @State private var draft: PantryItem
+  private var settings: HouseholdSettings { HouseholdSettings.shared }
 
   init(item: PantryItem, model: PantryModel) {
     self.item = item
@@ -501,12 +503,14 @@ struct EditItemSheet: View {
                       .font(.caption2.weight(.semibold))
                       .opacity(0.6)
                   }
-                  .foregroundStyle(Theme.terracotta)
+                  .foregroundStyle(Theme.olive)
                 }
               }
             }
             .pantryCard()
           }
+
+          storeLookup
 
           fillBlock
 
@@ -529,7 +533,7 @@ struct EditItemSheet: View {
                   }
                 )
               )
-              .tint(Theme.sage)
+              .tint(Theme.olive)
               if draft.expiryDate != nil {
                 Divider().overlay(Theme.rule)
                 DatePicker(
@@ -540,7 +544,7 @@ struct EditItemSheet: View {
                   ),
                   displayedComponents: .date
                 )
-                .tint(Theme.terracotta)
+                .tint(Theme.olive)
               }
             }
             .foregroundStyle(Theme.ink)
@@ -555,7 +559,7 @@ struct EditItemSheet: View {
             dismiss()
           }
           .font(.subheadline.weight(.medium))
-          .foregroundStyle(Theme.terracotta)
+          .foregroundStyle(Theme.olive)
           .frame(maxWidth: .infinity)
           .padding(.top, 4)
         }
@@ -588,6 +592,55 @@ struct EditItemSheet: View {
   /// off the pantry row it was topping up. Now the row is where it is answered,
   /// once, when the user is looking at the row anyway. `LiveScanEngine` still
   /// carries it forward on a top-up, so a half jar stays half after a re-scan.
+
+  /// "Find at Target", when a shop is set.
+  ///
+  /// It opens that chain's own search with the item's name in it, and nothing
+  /// else: only the name leaves the phone, in the query string. It is a search
+  /// rather than a link to a product because the app holds no product ids for
+  /// any of these shops — a URL naming one item would be a guess presented as
+  /// a fact — and it quotes no price because nothing here knows one.
+  @ViewBuilder
+  private var storeLookup: some View {
+    if let title = GroceryStoreDirectory.lookupTitle(for: settings.storeLabel),
+      let url = GroceryStoreDirectory.searchURL(for: searchTerm, at: settings.storeLabel)
+    {
+      Button { openURL(url) } label: {
+        HStack(spacing: 12) {
+          IconBadge(systemImage: "magnifyingglass", tint: Theme.juniper)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+              .font(.body)
+              .foregroundStyle(Theme.ink)
+            Text("Opens the shop's own search")
+              .font(.caption)
+              .foregroundStyle(Theme.ink.opacity(0.5))
+          }
+          Spacer(minLength: 12)
+          Image(systemName: "arrow.up.right")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Theme.ink.opacity(0.3))
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .pantryCard()
+    }
+  }
+
+  /// Brand and name when the row carries a brand, because "Kirkland peanut
+  /// butter" finds the jar and "peanut butter" finds a page of them. The pack
+  /// size is left out: retailer search indexes rarely match on it and it turns
+  /// a good query into no results.
+  private var searchTerm: String {
+    let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard let brand = draft.brand?.trimmingCharacters(in: .whitespacesAndNewlines),
+      !brand.isEmpty,
+      !name.lowercased().contains(brand.lowercased())
+    else { return name }
+    return "\(brand) \(name)"
+  }
   private var fillBlock: some View {
     VStack(alignment: .leading, spacing: 8) {
       SectionLabel("How full")
@@ -635,7 +688,7 @@ struct EditItemSheet: View {
         .padding(.horizontal, fixedWidth ? 0 : 12)
         .padding(.vertical, 10)
         .background(
-          selected ? Theme.terracotta : Theme.terracotta.opacity(0.10),
+          selected ? Theme.olive : Theme.olive.opacity(0.10),
           in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
     .buttonStyle(.plain)

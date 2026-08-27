@@ -22,6 +22,16 @@ struct RankedRecipe: Identifiable, Hashable {
   /// recipes never reach here — they are filtered out entirely, because an
   /// allergy is a safety matter rather than a preference.
   var dietConflicts: [Diet] = []
+  /// How long the recipe says it takes. Nil when the row was built from
+  /// something that did not carry one.
+  ///
+  /// Declared last on purpose: the memberwise initialiser orders its
+  /// parameters by declaration, and putting a new field in the middle changes
+  /// the order every call site has to match.
+  var minutes: Int? = nil
+
+  /// The cook time, spelled the same way every other list spells it.
+  var timeLabel: String? { RecipeTime.label(minutes) }
 
   var isLoading: Bool { haveCount < 0 }
   var matchPercent: Double { totalCount > 0 ? Double(max(0, haveCount)) / Double(totalCount) : 0 }

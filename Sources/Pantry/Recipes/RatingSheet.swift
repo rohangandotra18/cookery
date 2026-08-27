@@ -35,15 +35,15 @@ struct RatingSheet: View {
         VStack(alignment: .leading, spacing: 24) {
           stars
           aspectSection(
-            title: "What was good?", tint: Theme.sage,
+            title: "What was good?", tint: Theme.olive,
             available: ratings.aspects.filter(\.canLike), selection: $liked, opposite: $disliked)
           aspectSection(
-            title: "What wasn't?", tint: Theme.terracotta,
+            title: "What wasn't?", tint: Theme.amber,
             available: ratings.aspects.filter(\.canDislike), selection: $disliked, opposite: $liked)
           cookAgain
           noteField
           if let errorMessage {
-            Text(errorMessage).font(.footnote).foregroundStyle(Theme.terracotta)
+            Text(errorMessage).font(.footnote).foregroundStyle(Theme.amber)
           }
         }
         .padding(20)
@@ -82,7 +82,7 @@ struct RatingSheet: View {
           } label: {
             Image(systemName: value <= score ? "star.fill" : "star")
               .font(.title)
-              .foregroundStyle(value <= score ? Theme.terracotta : Theme.ink.opacity(0.25))
+              .foregroundStyle(value <= score ? Theme.amber : Theme.ink.opacity(0.25))
           }
           .buttonStyle(.plain)
           .accessibilityLabel("\(value) star\(value == 1 ? "" : "s")")
@@ -150,8 +150,8 @@ struct RatingSheet: View {
     VStack(alignment: .leading, spacing: 10) {
       SectionLabel("Would you cook it again?")
       HStack(spacing: 10) {
-        choice("Yes", value: true, tint: Theme.sage)
-        choice("No", value: false, tint: Theme.terracotta)
+        choice("Yes", value: true, tint: Theme.olive)
+        choice("No", value: false, tint: Theme.amber)
         if wouldCookAgain != nil {
           Button("Clear") { wouldCookAgain = nil }
             .font(.footnote)
@@ -212,7 +212,7 @@ struct RatingBadge: View {
   var body: some View {
     if let rating, count > 0 {
       HStack(spacing: 3) {
-        Image(systemName: "star.fill").font(.caption2).foregroundStyle(Theme.terracotta)
+        Image(systemName: "star.fill").font(.caption2).foregroundStyle(Theme.amber)
         Text(String(format: "%.1f", rating)).font(.caption.weight(.medium))
         if !compact {
           Text("(\(count))").font(.caption).foregroundStyle(Theme.ink.opacity(0.45))
@@ -250,8 +250,8 @@ struct AspectTallyRow: View {
               .padding(.horizontal, 9)
               .padding(.vertical, 5)
               .background(
-                (positive ? Theme.sage : Theme.terracotta).opacity(0.12), in: Capsule())
-              .foregroundStyle(positive ? Theme.sage : Theme.terracotta)
+                (positive ? Theme.olive : Theme.amber).opacity(0.12), in: Capsule())
+              .foregroundStyle(positive ? Theme.olive : Theme.amber)
             }
           }
         }

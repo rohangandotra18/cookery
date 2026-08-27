@@ -103,7 +103,20 @@ test("a bad verify link renders a page too, not a stack trace", async () => {
   const result = await call(env, "GET", "/auth/verify?token=nonsense");
   assert.ok(result.raw instanceof Response);
   assert.equal(result.raw.status, 200);
-  assert.match(await result.raw.text(), /didn't work/);
+  // `didn&#39;t`, not `didn't`: the page escapes everything it interpolates,
+  // so the apostrophe in the copy comes through as an entity. That is the
+  // point of the escaping, and this test is about rendering a page rather
+  // than a stack trace.
+  assert.match(await result.raw.text(), /didn(&#39;|')t work/);
+});
+
+test("the confirmation page escapes what it is handed", async () => {
+  const env = testEnv();
+  const html = await (
+    await call(env, "GET", "/auth/verify?token=nonsense")
+  ).raw.text();
+  // No unescaped angle bracket may survive inside the message paragraph.
+  assert.doesNotMatch(html, /<p>[^<]*<(?!\/p>)/);
 });
 
 test("resend says the same thing whether or not the address exists", async () => {
@@ -216,4 +229,68 @@ test("the PBKDF2 cost stays within what workerd's WebCrypto allows", () => {
   // 500s. Node has no such cap, so without this pin the whole suite
   // passes while the deployed Worker cannot create an account.
   assert.ok(_internals.PBKDF2_ITERATIONS <= 100000);
+});
+
+// --- what the review fixes changed -----------------------------------
+
+test("the link in the reset mail lands on a page, not a 404", async () => {
+  // `sendPasswordReset` has always pointed at /auth/reset. Until that route
+  // existed the mail was sent, the token was valid, and the link answered
+  // `{"error":"not_found"}` — invisible to a suite that posts the token
+  // straight to /auth/password/reset, which is what every other test does.
+  const env = testEnv();
+  const result = await call(env, "GET", "/auth/reset?token=abc123");
+  assert.ok(result.raw instanceof Response);
+  assert.equal(result.raw.status, 200);
+  const html = await result.raw.text();
+  assert.match(html, /Set a new password/);
+  assert.match(html, /\/auth\/password\/reset/);
+  // The token rides in an escaped attribute, never interpolated into script.
+  assert.match(html, /data-token="abc123"/);
+});
+
+test("the reset page escapes the token out of the query string", async () => {
+  const env = testEnv();
+  const html = await (
+    await call(env, "GET", `/auth/reset?token=${encodeURIComponent('"><script>x()</script>')}`)
+  ).raw.text();
+  assert.doesNotMatch(html, /<script>x\(\)/);
+});
+
+test("a PATCH that does not mention the name leaves the name alone", async () => {
+  const env = testEnv();
+  const signup = await call(env, "POST", "/auth/signup", {
+    body: { email: "a@b.com", password: "password1", name: "Sam" },
+  });
+  const patched = await handleAuth(
+    req("PATCH", "/auth/me", { body: {}, token: signup.body.token }),
+    env,
+    "/auth/me",
+  );
+  assert.equal(patched.body.user.name, "Sam");
+  // And an explicit empty string still clears it, which is a different ask.
+  const cleared = await handleAuth(
+    req("PATCH", "/auth/me", { body: { name: "" }, token: signup.body.token }),
+    env,
+    "/auth/me",
+  );
+  assert.equal(cleared.body.user.name, "");
+});
+
+test("forgot-password answers identically whether or not the address exists", async () => {
+  // With mail actually deliverable. `provider` used to appear only on the
+  // known-address answer, which is the same enumeration oracle
+  // /auth/verify/resend is careful not to be.
+  const env = testEnv({ RESEND_API_KEY: "re_test" });
+  await call(env, "POST", "/auth/signup", {
+    body: { email: "known@b.com", password: "password1" },
+  });
+  const known = await call(env, "POST", "/auth/password/forgot", {
+    body: { email: "known@b.com" },
+  });
+  const unknown = await call(env, "POST", "/auth/password/forgot", {
+    body: { email: "nobody@b.com" },
+  });
+  assert.deepEqual(known.body, unknown.body);
+  assert.deepEqual(known.body, { sent: true });
 });

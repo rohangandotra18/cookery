@@ -20,11 +20,11 @@ import SwiftUI
 ///   * The badges wrap in a `FlowRow` rather than an `HStack`, because a time
 ///     pill and a diet pill side by side do not fit half a phone.
 struct RecipeGridCard: View {
+  /// The time pill reads `recipe.timeLabel`, so every list that draws this
+  /// card shows one. It used to be a parameter, which is why the same recipe
+  /// showed a time while browsing and none in search, the picker or the
+  /// cookbook: only the browse path had a catalogue row to read it from.
   let recipe: RankedRecipe
-  /// "45 min", when the catalogue row knew. Listing rows carry a time; a
-  /// search hit or a pantry ranking does not, and the card just leaves the
-  /// pill off rather than guessing.
-  var timeLabel: String? = nil
   /// Draws a play glyph on the photo. `CatalogRecipe.hasVideo` is where this
   /// comes from — see the `youtubeUrl` field there.
   var hasVideo: Bool = false
@@ -42,19 +42,19 @@ struct RecipeGridCard: View {
         .font(.caption2)
         .foregroundStyle(recipe.captionColor)
         .lineLimit(2)
-      if timeLabel != nil || recipe.dietWarning != nil {
+      if recipe.timeLabel != nil || recipe.dietWarning != nil {
         FlowRow(spacing: 4) {
-          if let timeLabel {
+          if let timeLabel = recipe.timeLabel {
             HStack(spacing: 3) {
               Image(systemName: "clock")
                 .font(.system(size: 8, weight: .semibold))
               Text(timeLabel)
                 .font(.caption2.weight(.semibold))
             }
-            .foregroundStyle(Theme.sage)
+            .foregroundStyle(Theme.olive)
             .padding(.horizontal, 7)
             .padding(.vertical, 3)
-            .background(Theme.sage.opacity(0.12), in: Capsule())
+            .background(Theme.olive.opacity(0.12), in: Capsule())
           }
           if let warning = recipe.dietWarning {
             DietBadge(text: warning)
@@ -90,11 +90,11 @@ struct RecipeGridCard: View {
             // recipe nobody photographed.
             Image(systemName: "fork.knife")
               .font(.system(size: 24, weight: .light))
-              .foregroundStyle(Theme.sage.opacity(0.7))
+              .foregroundStyle(Theme.olive.opacity(0.7))
           }
         }
       }
-      .background(Theme.sage.opacity(0.10))
+      .background(Theme.olive.opacity(0.10))
       .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
       .overlay(alignment: .topTrailing) {
         if hasVideo { playGlyph }

@@ -45,7 +45,7 @@ struct ScannedItemsReviewView: View {
       List {
         if let banner = storeBannerText {
           storeBanner(banner)
-            .listRowBackground(Theme.sage.opacity(0.15))
+            .listRowBackground(Theme.olive.opacity(0.15))
         }
         ForEach(items) { item in
           row(for: item)
@@ -85,7 +85,7 @@ struct ScannedItemsReviewView: View {
   private func storeBanner(_ store: String) -> some View {
     HStack(spacing: 10) {
       Image(systemName: "storefront")
-        .foregroundStyle(Theme.sage)
+        .foregroundStyle(Theme.olive)
       VStack(alignment: .leading, spacing: 2) {
         Text("Receipt from \(store)")
           .font(.subheadline.weight(.semibold))
@@ -100,7 +100,7 @@ struct ScannedItemsReviewView: View {
         storeSaved = true
       }
       .font(.subheadline.weight(.semibold))
-      .foregroundStyle(Theme.terracotta)
+      .foregroundStyle(Theme.olive)
       .buttonStyle(.plain)
     }
   }
@@ -127,7 +127,7 @@ struct ScannedItemsReviewView: View {
     } label: {
       HStack(spacing: 12) {
         Image(systemName: selected.contains(item.id) ? "checkmark.circle.fill" : "circle")
-          .foregroundStyle(selected.contains(item.id) ? Theme.sage : Theme.ink.opacity(0.35))
+          .foregroundStyle(selected.contains(item.id) ? Theme.olive : Theme.ink.opacity(0.35))
         ProductThumb(
           url: item.imageURL.flatMap(URL.init(string:))
             ?? ProductImageStore.shared.url(for: item.name),
@@ -156,7 +156,7 @@ struct ScannedItemsReviewView: View {
           if let bought = item.purchaseLabel {
             Text(bought)
               .font(.caption2.weight(.semibold))
-              .foregroundStyle(Theme.sage)
+              .foregroundStyle(Theme.olive)
           }
           // What the camera read, when it did not match the grocery
           // database. The name above is then that text tidied up rather than
@@ -171,7 +171,7 @@ struct ScannedItemsReviewView: View {
                 .lineLimit(1)
             }
             .font(.caption2)
-            .foregroundStyle(Theme.terracotta.opacity(0.85))
+            .foregroundStyle(Theme.amber.opacity(0.85))
           }
         }
         Spacer()
@@ -205,7 +205,7 @@ struct ScannedItemsReviewView: View {
     VStack(alignment: .leading, spacing: 6) {
       Text("What size?")
         .font(.caption.weight(.semibold))
-        .foregroundStyle(Theme.terracotta)
+        .foregroundStyle(Theme.amber)
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 8) {
           ForEach(options, id: \.self) { option in
@@ -236,7 +236,7 @@ struct ScannedItemsReviewView: View {
         .foregroundStyle(picked ? Theme.cream : Theme.ink)
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
-        .background(picked ? Theme.sage : Theme.ink.opacity(0.08), in: Capsule())
+        .background(picked ? Theme.olive : Theme.ink.opacity(0.08), in: Capsule())
     }
     .buttonStyle(.plain)
   }
@@ -244,7 +244,7 @@ struct ScannedItemsReviewView: View {
   private func renameRow(for item: PantryItem) -> some View {
     HStack(spacing: 12) {
       Image(systemName: selected.contains(item.id) ? "checkmark.circle.fill" : "circle")
-        .foregroundStyle(selected.contains(item.id) ? Theme.sage : Theme.ink.opacity(0.35))
+        .foregroundStyle(selected.contains(item.id) ? Theme.olive : Theme.ink.opacity(0.35))
       TextField("Item name", text: Binding(
         get: { drafts[item.id]?.name ?? item.name },
         set: { newValue in drafts[item.id]?.name = newValue }
@@ -258,7 +258,7 @@ struct ScannedItemsReviewView: View {
         editingID = nil
       }
       .font(.subheadline.weight(.semibold))
-      .foregroundStyle(Theme.terracotta)
+      .foregroundStyle(Theme.olive)
     }
   }
 

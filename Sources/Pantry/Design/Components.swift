@@ -127,7 +127,7 @@ struct SectionLabel: View {
 /// 40pt filled circle with an SF Symbol. Used for page-level actions (add, rebuild).
 struct RoundIconButton: View {
   let systemImage: String
-  var tint: Color = Theme.terracotta
+  var tint: Color = Theme.olive
   var label: String
   var action: () -> Void
 
@@ -157,7 +157,7 @@ struct RoundIconButton: View {
 /// ```swift
 /// Button("Done", action: onDone)
 ///   .frame(maxWidth: .infinity, minHeight: 52)   // ← grows the *button*
-///   .background(Theme.sage, in: RoundedRectangle(cornerRadius: 16))
+///   .background(Theme.olive, in: RoundedRectangle(cornerRadius: 16))
 /// ```
 ///
 /// `.frame` applied outside a `Button` grows the button's layout box and
@@ -173,7 +173,7 @@ struct RoundIconButton: View {
 struct WideButton: View {
   let title: String
   var systemImage: String? = nil
-  var tint: Color = Theme.terracotta
+  var tint: Color = Theme.olive
   var foreground: Color = Theme.cream
   var isEnabled: Bool = true
   let action: () -> Void
@@ -181,7 +181,7 @@ struct WideButton: View {
   init(
     _ title: String,
     systemImage: String? = nil,
-    tint: Color = Theme.terracotta,
+    tint: Color = Theme.olive,
     foreground: Color = Theme.cream,
     isEnabled: Bool = true,
     action: @escaping () -> Void
@@ -223,12 +223,12 @@ struct WideButton: View {
 /// outside the button did nothing for the hit region.
 struct TapTargetButton: View {
   let title: String
-  var tint: Color = Theme.terracotta
+  var tint: Color = Theme.olive
   var weight: Font.Weight = .semibold
   let action: () -> Void
 
   init(
-    _ title: String, tint: Color = Theme.terracotta, weight: Font.Weight = .semibold,
+    _ title: String, tint: Color = Theme.olive, weight: Font.Weight = .semibold,
     action: @escaping () -> Void
   ) {
     self.title = title
@@ -255,7 +255,7 @@ struct TapTargetButton: View {
 /// Tinted rounded square with a symbol. Leads a row.
 struct IconBadge: View {
   let systemImage: String
-  var tint: Color = Theme.terracotta
+  var tint: Color = Theme.olive
 
   var body: some View {
     Image(systemName: systemImage)
@@ -332,9 +332,9 @@ struct EmptyStateCard<Action: View>: View {
     VStack(spacing: 12) {
       Image(systemName: systemImage)
         .font(.system(size: 30, weight: .regular))
-        .foregroundStyle(Theme.sage)
+        .foregroundStyle(Theme.olive)
         .frame(width: 64, height: 64)
-        .background(Theme.sage.opacity(0.12), in: Circle())
+        .background(Theme.olive.opacity(0.12), in: Circle())
         .padding(.bottom, 4)
       Text(title)
         .font(Theme.serif(22, weight: .semibold, relativeTo: .title2))
@@ -361,9 +361,9 @@ extension EmptyStateCard where Action == EmptyView {
 
 // MARK: - Buttons
 
-/// Full-width filled button in terracotta with cream text.
+/// Full-width filled button in olive with cream text.
 struct PrimaryButtonStyle: ButtonStyle {
-  var tint: Color = Theme.terracotta
+  var tint: Color = Theme.olive
 
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
@@ -377,9 +377,9 @@ struct PrimaryButtonStyle: ButtonStyle {
   }
 }
 
-/// Compact pill button in terracotta. For inline calls to action.
+/// Compact pill button in olive. For inline calls to action.
 struct PillButtonStyle: ButtonStyle {
-  var tint: Color = Theme.terracotta
+  var tint: Color = Theme.olive
 
   func makeBody(configuration: Configuration) -> some View {
     configuration.label

@@ -16,7 +16,6 @@ struct SettingsView: View {
   @Bindable private var settings = HouseholdSettings.shared
   @Bindable private var profile = HouseholdProfile.shared
   private var share = HouseholdShareStore.shared
-  @State private var showResetConfirm = false
   @State private var account = AccountStore.shared
   @State private var plan = HouseholdPlanStore.shared
   @State private var showingSignIn = false
@@ -33,55 +32,58 @@ struct SettingsView: View {
             Divider().overlay(Theme.rule)
             NavigationLink { TasteProfileView() } label: {
               valueRow(
-                icon: "chart.pie.fill", tint: Theme.terracotta, title: "Your taste",
+                icon: "hand.thumbsup.fill", tint: Theme.fig, title: "Your taste",
                 value: account.isSignedIn ? nil : "Sign in", chevron: true)
             }
             .buttonStyle(.plain)
             Divider().overlay(Theme.rule)
             NavigationLink { PlanTierView() } label: {
               valueRow(
-                icon: "checkmark.shield.fill", tint: Theme.sage, title: "Who can plan",
+                icon: "checkmark.shield.fill", tint: Theme.denim, title: "Who can plan",
                 value: planTierValue, chevron: true)
             }
             .buttonStyle(.plain)
           }
 
           group("Household") {
-            peopleRow
-            // Three or more people get a per-person roster: names, diets,
-            // allergies. The row only appears at that size because below it
-            // the Diets and Allergies rows already cover everything.
-            if settings.householdSize > 2 {
-              Divider().overlay(Theme.rule)
-              NavigationLink { HouseholdPeopleView(profile: profile) } label: {
-                valueRow(
-                  icon: "person.text.rectangle.fill", tint: Theme.sage,
-                  title: "Names & restrictions", value: peopleValue, chevron: true)
-              }
-              .buttonStyle(.plain)
+            // One row, not two. The head count and the roster are the same
+            // fact — a household of five has five people in it — and splitting
+            // them across a stepper here and a list two rows down let them
+            // drift: stepping five back to two left five rows of allergies
+            // still screening recipes, invisibly.
+            NavigationLink { HouseholdPeopleView(profile: profile, settings: settings) } label: {
+              valueRow(
+                icon: "person.3.fill", tint: Theme.clay, title: "People",
+                value: peopleValue, chevron: true)
             }
+            .buttonStyle(.plain)
             Divider().overlay(Theme.rule)
             NavigationLink { HouseholdShareView() } label: {
               valueRow(
-                icon: "person.2.fill", tint: Theme.sage, title: "Sharing",
+                icon: "icloud.fill", tint: Theme.denim, title: "Sharing",
                 value: sharingValue, chevron: true)
             }
             .buttonStyle(.plain)
             Divider().overlay(Theme.rule)
-            storeRow
+            NavigationLink { StorePickerView(settings: settings) } label: {
+              valueRow(
+                icon: "storefront.fill", tint: Theme.juniper, title: "Store",
+                value: settings.storeLabel.isEmpty ? "Any" : settings.storeLabel, chevron: true)
+            }
+            .buttonStyle(.plain)
           }
 
           group("Eating") {
             NavigationLink { DietSettingsView(profile: profile) } label: {
               valueRow(
-                icon: "leaf.fill", tint: Theme.sage, title: "Diets",
+                icon: "leaf.fill", tint: Theme.olive, title: "Diets",
                 value: dietsValue, chevron: true)
             }
             .buttonStyle(.plain)
             Divider().overlay(Theme.rule)
             NavigationLink { AllergySettingsView(profile: profile) } label: {
               valueRow(
-                icon: "exclamationmark.triangle.fill", tint: Theme.terracotta,
+                icon: "exclamationmark.triangle.fill", tint: Theme.amber,
                 title: "Allergies", value: allergiesValue, chevron: true)
             }
             .buttonStyle(.plain)
@@ -90,47 +92,26 @@ struct SettingsView: View {
           group("Cooking") {
             NavigationLink { PlanningStyleSettingsView(profile: profile) } label: {
               valueRow(
-                icon: "calendar", tint: Theme.terracotta, title: "Planning",
+                icon: profile.planningStyle.icon, tint: Theme.denim, title: "Planning",
                 value: profile.planningStyle.title, chevron: true)
             }
             .buttonStyle(.plain)
             Divider().overlay(Theme.rule)
             NavigationLink { UtensilSettingsView() } label: {
               valueRow(
-                icon: "frying.pan", tint: Theme.terracotta, title: "Your kitchen",
+                icon: "frying.pan", tint: Theme.clay, title: "Your kitchen",
                 value: nil, chevron: true)
             }
             .buttonStyle(.plain)
             Divider().overlay(Theme.rule)
-            // Says the same thing as the toggle on the recipe screen, because
-            // it is the same setting. It no longer hides the recipe's own
-            // amounts — both are shown; this only decides which is the big one.
-            HStack(spacing: 12) {
-              IconBadge(systemImage: "scalemass.fill")
-              VStack(alignment: .leading, spacing: 2) {
-                Text("Lead with metric")
-                  .font(.body)
-                  .foregroundStyle(Theme.ink)
-                Text("Puts grams and millilitres first. The recipe's own amounts stay underneath.")
-                  .font(.caption)
-                  .foregroundStyle(Theme.ink.opacity(0.5))
-                  .fixedSize(horizontal: false, vertical: true)
-              }
-              Spacer(minLength: 12)
-              Toggle("Lead with metric", isOn: $settings.convertToGrams)
-                .labelsHidden()
-                .tint(Theme.sage)
-            }
-            .padding(.vertical, 12)
-          }
-
-          group("Setup") {
-            Button {
-              showResetConfirm = true
-            } label: {
+            // The same setting as the one on the recipe screen, because it is
+            // the same setting. It never hides the recipe's own amounts —
+            // both are shown; this decides which is the big one, and in which
+            // units.
+            NavigationLink { MeasureSystemSettingsView() } label: {
               valueRow(
-                icon: "arrow.counterclockwise", tint: Theme.ink.opacity(0.6),
-                title: "Run setup again", value: nil, chevron: true)
+                icon: settings.measureSystem.icon, tint: Theme.juniper,
+                title: "Measurements", value: settings.measureSystem.title, chevron: true)
             }
             .buttonStyle(.plain)
           }
@@ -146,57 +127,16 @@ struct SettingsView: View {
       }
       .background(Theme.parchment.ignoresSafeArea())
       .toolbar(.hidden, for: .navigationBar)
-      .confirmationDialog(
-        "Run setup again?", isPresented: $showResetConfirm, titleVisibility: .visible
-      ) {
-        Button("Clear diets and allergies", role: .destructive) { profile.reset() }
-        Button("Cancel", role: .cancel) {}
-      } message: {
-        Text("Your pantry and meal plan are untouched.")
-      }
     }
   }
 
   // MARK: - Rows
 
-  private var peopleRow: some View {
-    HStack(spacing: 12) {
-      IconBadge(systemImage: "person.2.fill")
-      Text("People")
-        .font(.body)
-        .foregroundStyle(Theme.ink)
-      Spacer(minLength: 12)
-      Text("\(settings.householdSize)")
-        .font(.body.weight(.semibold).monospacedDigit())
-        .foregroundStyle(Theme.ink)
-      Stepper("People", value: $settings.householdSize, in: 1...12)
-        .labelsHidden()
-    }
-    .padding(.vertical, 10)
-  }
-
-  private var storeRow: some View {
-    HStack(spacing: 12) {
-      IconBadge(systemImage: "storefront.fill")
-      Text("Store")
-        .font(.body)
-        .foregroundStyle(Theme.ink)
-      Spacer(minLength: 12)
-      TextField("Any", text: $settings.groceryStore)
-        .multilineTextAlignment(.trailing)
-        .font(.body)
-        .foregroundStyle(Theme.ink.opacity(0.7))
-        .autocorrectionDisabled()
-        .frame(maxWidth: 180)
-    }
-    .padding(.vertical, 12)
-  }
-
   /// Icon, title, current value, chevron. The whole row is the tap target —
   /// `contentShape` rather than trusting the `HStack`'s content bounds, which
   /// leave the gaps between the icon, the title and the chevron dead.
   private func valueRow(
-    icon: String, tint: Color = Theme.terracotta, title: String, value: String?,
+    icon: String, tint: Color, title: String, value: String?,
     chevron: Bool
   ) -> some View {
     HStack(spacing: 12) {
@@ -244,7 +184,7 @@ struct SettingsView: View {
     if let user = account.account {
       VStack(spacing: 0) {
         HStack(spacing: 12) {
-          IconBadge(systemImage: "person.crop.circle.fill", tint: Theme.sage)
+          IconBadge(systemImage: "person.crop.circle.fill", tint: Theme.olive)
           VStack(alignment: .leading, spacing: 2) {
             Text(user.displayName).font(.body).foregroundStyle(Theme.ink)
             Text(user.email).font(.caption).foregroundStyle(Theme.ink.opacity(0.5))
@@ -270,7 +210,7 @@ struct SettingsView: View {
     } else {
       Button { showingSignIn = true } label: {
         valueRow(
-          icon: "person.crop.circle.badge.plus", tint: Theme.sage, title: "Sign in",
+          icon: "person.crop.circle.badge.plus", tint: Theme.olive, title: "Sign in",
           value: nil, chevron: true)
       }
       .buttonStyle(.plain)
@@ -316,11 +256,15 @@ struct SettingsView: View {
     return "\(diets.count) set"
   }
 
+  /// The one row states both halves of what it now owns: how many people, and
+  /// how far through naming them you are.
   private var peopleValue: String {
-    let named = profile.members.filter {
-      !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }.count
-    return named == 0 ? "Add names" : "\(named) named"
+    let count = settings.householdSize
+    let people = count == 1 ? "1 person" : "\(count) people"
+    let named = profile.namedMembers.count
+    if named == 0 { return people }
+    if named >= count { return "\(people) · named" }
+    return "\(people) · \(named) named"
   }
 
   private var allergiesValue: String {
@@ -396,11 +340,18 @@ struct AllergySettingsView: View {
 /// a name, their diets and their allergies.
 struct HouseholdPeopleView: View {
   @Bindable var profile: HouseholdProfile
+  @Bindable var settings: HouseholdSettings
+
+  /// Held while the confirmation is up: stepping the count down would delete
+  /// these, and they are people somebody typed in rather than empty seats.
+  @State private var pendingRemoval: [HouseholdMember] = []
+  @State private var pendingCount: Int?
 
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 16) {
-        HouseholdAllergyEditor(profile: profile, includeDiets: true)
+        countCard
+        HouseholdAllergyEditor(profile: profile, includeDiets: true, tracksCount: true)
         Text(
           "A person's diets flag clashing dishes; their allergies remove them everywhere. "
             + "Signed in, this list is saved to your Cookery account, so a new phone remembers everyone."
@@ -413,11 +364,92 @@ struct HouseholdPeopleView: View {
       .padding(.top, 8)
     }
     .background(Theme.parchment.ignoresSafeArea())
-    .navigationTitle("Your table")
+    .navigationTitle("People")
     .navigationBarTitleDisplayMode(.inline)
     .toolbar(.visible, for: .navigationBar)
-    // One row per seat: the People stepper is the authority on how many.
-    .onAppear { profile.ensureMemberCount(HouseholdSettings.shared.householdSize) }
+    // The count and the roster are one fact, so the screen that owns both
+    // makes them agree on the way in. This only ever *adds* seats — an
+    // existing install whose roster drifted above its count keeps everyone,
+    // and the count moves up to match rather than people being deleted by a
+    // screen the user only opened to look at.
+    .onAppear { normalize() }
+    .confirmationDialog(
+      removalQuestion, isPresented: showingRemoval, titleVisibility: .visible
+    ) {
+      Button("Remove \(removalNames)", role: .destructive) { commitRemoval() }
+      Button("Cancel", role: .cancel) { cancelRemoval() }
+    } message: {
+      Text("Their allergies and diets stop being applied to your recipes.")
+    }
+  }
+
+  /// The head count, at the top of the screen that shows what it produces.
+  private var countCard: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      SectionLabel("How many")
+      HouseholdSizeRow(count: countBinding, title: "People", boxed: false)
+          .pantryCard()
+    }
+  }
+
+  /// Writes through rather than binding straight at `householdSize`, which is
+  /// what makes the question possible: a step down has to be answered before
+  /// anything is deleted.
+  private var countBinding: Binding<Int> {
+    Binding(
+      get: { pendingCount ?? settings.householdSize },
+      set: { requested in
+        let target = max(1, min(HouseholdProfile.maxMembers, requested))
+        guard target < settings.householdSize else {
+          settings.householdSize = target
+          profile.setMemberCount(target)
+          return
+        }
+        // Going down. Blank seats go without asking; real people do not.
+        let doomed = profile.members.suffix(from: min(target, profile.members.count))
+        let real = doomed.filter { !$0.isBlank }
+        if real.isEmpty {
+          settings.householdSize = target
+          profile.setMemberCount(target)
+        } else {
+          pendingCount = target
+          pendingRemoval = Array(real)
+        }
+      })
+  }
+
+  private var showingRemoval: Binding<Bool> {
+    Binding(get: { !pendingRemoval.isEmpty }, set: { if !$0 { cancelRemoval() } })
+  }
+
+  private var removalQuestion: String {
+    pendingRemoval.count == 1 ? "Remove \(pendingRemoval[0].displayName)?" : "Remove \(pendingRemoval.count) people?"
+  }
+
+  private var removalNames: String {
+    pendingRemoval.count == 1 ? pendingRemoval[0].displayName : "\(pendingRemoval.count) people"
+  }
+
+  private func commitRemoval() {
+    guard let target = pendingCount else { return }
+    settings.householdSize = target
+    profile.setMemberCount(target)
+    cancelRemoval()
+  }
+
+  private func cancelRemoval() {
+    pendingRemoval = []
+    pendingCount = nil
+  }
+
+  /// Grow-only reconciliation, run when the screen opens.
+  private func normalize() {
+    if profile.members.count > settings.householdSize {
+      settings.householdSize = min(HouseholdProfile.maxMembers, profile.members.count)
+    }
+    if profile.members.count < settings.householdSize {
+      profile.setMemberCount(settings.householdSize)
+    }
   }
 }
 
@@ -432,6 +464,83 @@ struct PlanningStyleSettingsView: View {
     }
     .background(Theme.parchment.ignoresSafeArea())
     .navigationTitle("Planning")
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar(.visible, for: .navigationBar)
+  }
+}
+
+
+/// The measurement setting, on its own screen.
+///
+/// Three radio rows rather than a toggle, because there are three answers and
+/// one of them — leave the recipe alone — is not the absence of the other two.
+struct MeasureSystemSettingsView: View {
+  @Bindable private var settings = HouseholdSettings.shared
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: 16) {
+        VStack(spacing: 0) {
+          ForEach(Array(MeasureSystem.allCases.enumerated()), id: \.element) { index, system in
+            Button {
+              settings.measureSystem = system
+            } label: {
+              HStack(spacing: 12) {
+                IconBadge(
+                  systemImage: system.icon,
+                  tint: settings.measureSystem == system ? Theme.juniper : Theme.ink.opacity(0.3))
+                VStack(alignment: .leading, spacing: 2) {
+                  Text(system.title)
+                    .font(.body)
+                    .foregroundStyle(Theme.ink)
+                  Text(system.blurb)
+                    .font(.caption)
+                    .foregroundStyle(Theme.ink.opacity(0.5))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 12)
+                Image(systemName: settings.measureSystem == system ? "checkmark.circle.fill" : "circle")
+                  .font(.title3)
+                  .foregroundStyle(
+                    settings.measureSystem == system ? Theme.juniper : Theme.ink.opacity(0.25))
+              }
+              .padding(.vertical, 12)
+              .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if index < MeasureSystem.allCases.count - 1 {
+              Divider().overlay(Theme.rule)
+            }
+          }
+        }
+        .pantryCard(vertical: 4)
+
+        Text(
+          "This applies to every recipe: the ingredient list, the method, and the guided cook. "
+            + "Both figures are always shown — the choice decides which one is the big one."
+        )
+        .font(.footnote)
+        .foregroundStyle(Theme.ink.opacity(0.5))
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 4)
+
+        // Said plainly rather than discovered in a kitchen. Oven temperatures,
+        // tin sizes and "a pinch" are left exactly as the recipe wrote them:
+        // nothing here parses a temperature, a 9-inch tin converts to 22.86 cm
+        // which is not a tin anybody sells, and "0.014 oz" is a worse pinch
+        // than the word pinch.
+        Text("Oven temperatures, tin sizes and vague amounts like \u{201C}a pinch\u{201D} are left as written.")
+          .font(.footnote)
+          .foregroundStyle(Theme.ink.opacity(0.4))
+          .fixedSize(horizontal: false, vertical: true)
+          .padding(.horizontal, 4)
+      }
+      .pantryPage()
+      .padding(.top, 8)
+    }
+    .background(Theme.parchment.ignoresSafeArea())
+    .navigationTitle("Measurements")
     .navigationBarTitleDisplayMode(.inline)
     .toolbar(.visible, for: .navigationBar)
   }

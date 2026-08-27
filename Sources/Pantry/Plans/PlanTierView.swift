@@ -25,7 +25,7 @@ struct PlanTierView: View {
           createOrJoin
         }
         if let error = plan.lastError {
-          Text(error).font(.footnote).foregroundStyle(Theme.terracotta)
+          Text(error).font(.footnote).foregroundStyle(Theme.amber)
         }
       }
       .padding(20)
@@ -53,7 +53,7 @@ struct PlanTierView: View {
           HStack(alignment: .top, spacing: 12) {
             Image(systemName: mode.icon)
               .font(.title3)
-              .foregroundStyle(mode == household.planMode ? Theme.sage : Theme.ink.opacity(0.35))
+              .foregroundStyle(mode == household.planMode ? Theme.olive : Theme.ink.opacity(0.35))
               .frame(width: 28)
             VStack(alignment: .leading, spacing: 3) {
               Text(mode.title).font(.subheadline.weight(.medium))
@@ -64,7 +64,7 @@ struct PlanTierView: View {
             }
             Spacer()
             if mode == household.planMode {
-              Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.sage)
+              Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.olive)
             }
           }
           .padding(14)
@@ -72,7 +72,7 @@ struct PlanTierView: View {
           .background(Theme.cream, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
           .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-              .stroke(mode == household.planMode ? Theme.sage : Theme.rule, lineWidth: 1))
+              .stroke(mode == household.planMode ? Theme.olive : Theme.rule, lineWidth: 1))
           .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -99,8 +99,8 @@ struct PlanTierView: View {
       ForEach(household.members) { member in
         HStack(spacing: 12) {
           Circle()
-            .fill(Theme.sage.opacity(0.18))
-            .overlay(Text(initials(member.name)).font(.caption.weight(.semibold)).foregroundStyle(Theme.sage))
+            .fill(Theme.olive.opacity(0.18))
+            .overlay(Text(initials(member.name)).font(.caption.weight(.semibold)).foregroundStyle(Theme.olive))
             .frame(width: 34, height: 34)
           VStack(alignment: .leading, spacing: 1) {
             Text(member.name).font(.subheadline)
@@ -181,7 +181,7 @@ struct PlanTierView: View {
           Text("\(plan.pending.count)")
             .font(.caption.weight(.bold))
             .padding(.horizontal, 7).padding(.vertical, 3)
-            .background(Theme.terracotta, in: Capsule())
+            .background(Theme.amber, in: Capsule())
             .foregroundStyle(.white)
         }
         Image(systemName: "chevron.right").font(.caption).foregroundStyle(Theme.ink.opacity(0.3))
@@ -208,7 +208,7 @@ struct PlanTierView: View {
         Text(newMode.explanation).font(.caption).foregroundStyle(Theme.ink.opacity(0.55))
         Button("Create") { Task { await plan.createHousehold(name: newName, mode: newMode) } }
           .buttonStyle(.borderedProminent)
-          .tint(Theme.sage)
+          .tint(Theme.olive)
           .disabled(!account.isSignedIn || plan.isLoading)
       }
       Divider()
@@ -228,7 +228,7 @@ struct PlanTierView: View {
       if !account.isSignedIn {
         Text("Sign in first — a household is people, and people need accounts.")
           .font(.caption)
-          .foregroundStyle(Theme.terracotta)
+          .foregroundStyle(Theme.amber)
       }
     }
   }
@@ -302,16 +302,16 @@ struct ProposalQueueView: View {
         HStack(spacing: 10) {
           Button("Yes") { Task { await plan.decide(proposal.id, approve: true) } }
             .buttonStyle(.borderedProminent)
-            .tint(Theme.sage)
+            .tint(Theme.olive)
           Button("No") { Task { await plan.decide(proposal.id, approve: false) } }
             .buttonStyle(.bordered)
-            .tint(Theme.terracotta)
+            .tint(Theme.olive)
         }
         .font(.subheadline)
       } else {
         HStack(spacing: 6) {
           Image(systemName: proposal.status == "approved" ? "checkmark.circle.fill" : "xmark.circle.fill")
-            .foregroundStyle(proposal.status == "approved" ? Theme.sage : Theme.terracotta)
+            .foregroundStyle(proposal.status == "approved" ? Theme.olive : Theme.amber)
           Text(proposal.status == "approved" ? "Approved" : "Declined")
           if !proposal.decisionNote.isEmpty {
             Text("· \(proposal.decisionNote)").foregroundStyle(Theme.ink.opacity(0.5))

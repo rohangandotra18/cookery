@@ -109,7 +109,7 @@ private struct MarkerBox: View {
     ZStack(alignment: .topLeading) {
       RoundedRectangle(cornerRadius: 10)
         .stroke(
-          marker.confident ? Theme.sage : .white.opacity(0.9),
+          marker.confident ? Theme.olive : .white.opacity(0.9),
           style: StrokeStyle(
             lineWidth: 2.5, dash: marker.confident ? [] : [7, 5])
         )
@@ -132,7 +132,7 @@ private struct MarkerBox: View {
       .foregroundStyle(marker.confident ? Theme.ink : .white)
       .padding(.horizontal, 10)
       .padding(.vertical, 5)
-      .background(marker.confident ? Theme.sage : Color.black.opacity(0.6), in: Capsule())
+      .background(marker.confident ? Theme.olive : Color.black.opacity(0.6), in: Capsule())
       .fixedSize()
   }
 
@@ -156,7 +156,7 @@ struct ScanSweep: View {
   var body: some View {
     GeometryReader { geo in
       LinearGradient(
-        colors: [.clear, Theme.sage.opacity(0.35), Theme.sage.opacity(0.65), .clear],
+        colors: [.clear, Theme.olive.opacity(0.35), Theme.olive.opacity(0.65), .clear],
         startPoint: .top, endPoint: .bottom
       )
       .frame(height: geo.size.height * 0.24)

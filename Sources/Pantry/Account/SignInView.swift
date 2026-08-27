@@ -40,7 +40,7 @@ struct SignInView: View {
           if let message = account.errorMessage {
             Text(message)
               .font(.footnote)
-              .foregroundStyle(Theme.terracotta)
+              .foregroundStyle(Theme.amber)
               .frame(maxWidth: .infinity, alignment: .leading)
               .transition(.opacity)
           }
@@ -181,7 +181,7 @@ struct SignInView: View {
         .frame(maxWidth: .infinity, minHeight: 50)
       }
       .buttonStyle(.borderedProminent)
-      .tint(Theme.sage)
+      .tint(Theme.olive)
       .disabled(!canSubmit || account.isWorking)
 
       if account.verificationSent && mode == .forgotPassword {
@@ -205,7 +205,7 @@ struct SignInView: View {
       }
     }
     .font(.footnote)
-    .tint(Theme.sage)
+    .tint(Theme.olive)
   }
 
   private var primaryTitle: String {
@@ -254,7 +254,7 @@ struct VerifyEmailCard: View {
       HStack(spacing: 10) {
         Image(systemName: "envelope.badge")
           .font(.title2)
-          .foregroundStyle(Theme.sage)
+          .foregroundStyle(Theme.olive)
         Text("Confirm your email").font(.headline)
       }
       Text("We sent a link to \(account.account?.email ?? "your address"). Open it to finish setting up your account.")
@@ -266,13 +266,13 @@ struct VerifyEmailCard: View {
       HStack(spacing: 10) {
         Button("I've confirmed it") { Task { await account.refresh() } }
           .buttonStyle(.borderedProminent)
-          .tint(Theme.sage)
+          .tint(Theme.olive)
         Button("Send it again") { Task { await account.resendVerification() } }
           .buttonStyle(.bordered)
       }
       .font(.subheadline)
       if account.verificationSent {
-        Text("Sent.").font(.caption).foregroundStyle(Theme.sage)
+        Text("Sent.").font(.caption).foregroundStyle(Theme.olive)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)

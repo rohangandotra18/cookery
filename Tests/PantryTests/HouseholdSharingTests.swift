@@ -1482,7 +1482,11 @@ struct CloudKitErrorMappingTests {
 struct CloudKitEntitlementTests {
   /// A `.mobileprovision` is a CMS blob with an XML plist inside it, so the
   /// fixture wraps the plist in binary noise the way a real signature does.
-  private func profile(services: [String]?, containers: [String]?) -> Data {
+  ///
+  /// `services` is `Any?` rather than `[String]?` because Apple writes that key
+  /// in two different shapes and both have to be testable. Whatever is passed
+  /// must be a property-list type — the fixture force-tries the serialisation.
+  private func profile(services: Any?, containers: [String]?) -> Data {
     var entitlements: [String: Any] = ["application-identifier": "TEAM.com.aptoswasthy.cookery"]
     if let services { entitlements["com.apple.developer.icloud-services"] = services }
     if let containers {
@@ -1525,6 +1529,35 @@ struct CloudKitEntitlementTests {
   @Test func anonymousCloudKitCounts() {
     let data = profile(services: ["CloudKit-Anonymous"], containers: [container])
     #expect(CloudKitEntitlement.resolve(container: container, profile: data))
+  }
+
+  /// The regression that made sharing dead on real hardware.
+  ///
+  /// An Xcode-managed development profile writes the services grant as the
+  /// bare string `"*"`, not as an array. The old `as? [String]` cast returned
+  /// nil for it, so a correctly signed device build read as unentitled and the
+  /// sharing switch could never be turned on. Every test above uses the array
+  /// shape, which is why nothing caught it.
+  @Test func anXcodeManagedWildcardServiceGrantIsAccepted() {
+    let data = profile(services: "*", containers: [container])
+    #expect(CloudKitEntitlement.resolve(container: container, profile: data))
+  }
+
+  @Test func aWildcardInTheArrayShapeCountsToo() {
+    let data = profile(services: ["*"], containers: [container])
+    #expect(CloudKitEntitlement.resolve(container: container, profile: data))
+  }
+
+  /// The loosening stops at the wildcard. Anything else still fails closed,
+  /// because the alternative to a false negative here is a crash on launch.
+  @Test func anUnrelatedServiceStringStillFailsClosed() {
+    #expect(!CloudKitEntitlement.grantsCloudKit(nil))
+    #expect(!CloudKitEntitlement.grantsCloudKit("HealthKit"))
+    #expect(!CloudKitEntitlement.grantsCloudKit(["HealthKit"]))
+    #expect(!CloudKitEntitlement.grantsCloudKit(7))
+    #expect(!CloudKitEntitlement.grantsCloudKit(["CloudKit": true]))
+    let data = profile(services: "HealthKit", containers: [container])
+    #expect(!CloudKitEntitlement.resolve(container: container, profile: data))
   }
 
   @Test func aNearMissContainerNameIsNotAMatch() {

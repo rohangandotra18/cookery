@@ -40,8 +40,8 @@ enum ImportQuality: String, Sendable {
 
   var tint: Color {
     switch self {
-    case .exact, .good: Theme.sage
-    case .rough: Theme.terracotta
+    case .exact, .good: Theme.olive
+    case .rough: Theme.amber
     }
   }
 }
@@ -257,7 +257,7 @@ struct ShareRecipeView: View {
           if let errorMessage {
             Text(errorMessage)
               .font(.footnote)
-              .foregroundStyle(Theme.terracotta)
+              .foregroundStyle(Theme.amber)
           }
           if !sharing.history.isEmpty { historySection }
         }
@@ -381,7 +381,7 @@ struct ShareRecipeView: View {
       .frame(maxWidth: .infinity, minHeight: 50)
     }
     .buttonStyle(.borderedProminent)
-    .tint(Theme.sage)
+    .tint(Theme.olive)
     .disabled(sharing.isImporting || !looksLikeLink)
   }
 
@@ -407,7 +407,7 @@ struct ShareRecipeView: View {
   private func successCard(_ result: RecipeSharing.ImportResult) -> some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack(spacing: 8) {
-        Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.sage)
+        Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.olive)
         Text(result.reused == true ? "Already in the cookbook" : "Added").font(.headline)
       }
       Text(result.name).font(.subheadline.weight(.medium))
@@ -434,7 +434,7 @@ struct ShareRecipeView: View {
         dismiss()
       }
       .buttonStyle(.bordered)
-      .tint(Theme.sage)
+      .tint(Theme.olive)
       .font(.subheadline)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -494,7 +494,7 @@ struct ShareRecipeView: View {
     if entry.status == "failed" {
       Text(entry.error.isEmpty ? "That link could not be read." : entry.error)
         .font(.caption)
-        .foregroundStyle(Theme.terracotta)
+        .foregroundStyle(Theme.amber)
         .lineLimit(1)
     } else if let quality = entry.readQuality {
       HStack(spacing: 5) {
@@ -502,7 +502,7 @@ struct ShareRecipeView: View {
         Text("\(entry.platformTitle) · \(quality.title)")
       }
       .font(.caption)
-      .foregroundStyle(quality == .rough ? Theme.terracotta : Theme.ink.opacity(0.45))
+      .foregroundStyle(quality == .rough ? Theme.amber : Theme.ink.opacity(0.45))
       .lineLimit(1)
     } else {
       Text(entry.platformTitle)

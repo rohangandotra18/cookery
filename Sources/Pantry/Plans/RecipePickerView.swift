@@ -116,7 +116,7 @@ struct RecipePickerView: View {
                 .foregroundStyle(selected ? Theme.cream : Theme.ink.opacity(0.7))
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .background(selected ? Theme.sage : Theme.cream, in: Capsule())
+                .background(selected ? Theme.olive : Theme.cream, in: Capsule())
                 .overlay(Capsule().stroke(Theme.rule, lineWidth: selected ? 0 : 1))
             }
             .buttonStyle(.plain)
@@ -132,7 +132,7 @@ struct RecipePickerView: View {
   private var content: some View {
     if loading && results.isEmpty {
       VStack(spacing: 10) {
-        ProgressView().tint(Theme.terracotta)
+        ProgressView().tint(Theme.olive)
         Text("Finding recipes…")
           .font(.subheadline)
           .foregroundStyle(Theme.ink.opacity(0.6))
@@ -289,10 +289,23 @@ struct PickerRow: View {
           .foregroundStyle(Theme.ink)
           .multilineTextAlignment(.leading)
           .lineLimit(2)
-        if recipe.totalCount > 0 {
-          Text("\(recipe.haveCount) of \(recipe.totalCount) ingredients on hand")
-            .font(.caption)
-            .foregroundStyle(recipe.badgeColor)
+        // The time joins the ingredient count on one caption line rather than
+        // becoming a second badge row: the picker is a compact list read top
+        // to bottom, and a pill under every row makes each one taller.
+        if recipe.totalCount > 0 || recipe.timeLabel != nil {
+          HStack(spacing: 5) {
+            if recipe.totalCount > 0 {
+              Text("\(recipe.haveCount) of \(recipe.totalCount) ingredients on hand")
+                .foregroundStyle(recipe.badgeColor)
+            }
+            if let time = recipe.timeLabel {
+              if recipe.totalCount > 0 {
+                Text("·").foregroundStyle(Theme.ink.opacity(0.3))
+              }
+              Text(time).foregroundStyle(Theme.ink.opacity(0.55))
+            }
+          }
+          .font(.caption)
         }
         if let warning = recipe.dietWarning {
           DietBadge(text: warning)
@@ -301,7 +314,7 @@ struct PickerRow: View {
       Spacer(minLength: 4)
       Image(systemName: "plus.circle.fill")
         .font(.title3)
-        .foregroundStyle(Theme.terracotta)
+        .foregroundStyle(Theme.olive)
     }
     .pantryCard()
   }

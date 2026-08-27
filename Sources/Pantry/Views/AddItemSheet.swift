@@ -54,7 +54,7 @@ struct AddItemSheet: View {
               Text(errorText)
             }
             .font(.footnote)
-            .foregroundStyle(Theme.terracotta)
+            .foregroundStyle(Theme.amber)
             .padding(.horizontal, 4)
           }
         }
@@ -132,10 +132,10 @@ struct AddItemSheet: View {
     VStack(alignment: .leading, spacing: 8) {
       SectionLabel("Scan")
       VStack(spacing: 0) {
-        scanRow("camera.viewfinder", "Shelf or fridge", tint: Theme.terracotta) {
+        scanRow("camera.viewfinder", "Shelf or fridge", tint: Theme.olive) {
           capturing = .shelf
         }
-        scanRow("doc.viewfinder", "Receipt", tint: Theme.terracotta) { capturing = .receipt }
+        scanRow("doc.viewfinder", "Receipt", tint: Theme.olive) { capturing = .receipt }
         scanRow("barcode.viewfinder", "Barcode", tint: Theme.ink, isLast: true) {
           showBarcode = true
         }
@@ -202,7 +202,7 @@ struct AddItemSheet: View {
               .lineLimit(1)
               .padding(.horizontal, 12)
               .padding(.vertical, 8)
-              .background(Theme.terracotta.opacity(0.10), in: Capsule())
+              .background(Theme.olive.opacity(0.10), in: Capsule())
           }
           .buttonStyle(.plain)
           .accessibilityLabel("Use \(known.name)")
@@ -234,10 +234,10 @@ struct AddItemSheet: View {
                 Image(systemName: item.groceryAisle.icon).font(.system(size: 9))
                 Text(item.name).font(.caption.weight(.semibold)).lineLimit(1)
               }
-              .foregroundStyle(Theme.sage)
+              .foregroundStyle(Theme.olive)
               .padding(.horizontal, 12)
               .padding(.vertical, 8)
-              .background(Theme.sage.opacity(0.10), in: Capsule())
+              .background(Theme.olive.opacity(0.10), in: Capsule())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Use \(item.name), \(item.groceryAisle.title)")

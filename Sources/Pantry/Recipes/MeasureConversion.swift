@@ -22,6 +22,18 @@ struct ScaledMeasure: Equatable, Sendable {
   /// True when the metric figure came from a density or a typical item
   /// weight rather than from the recipe.
   var isApproximate: Bool
+  /// Whether the amount is a weight or a volume.
+  ///
+  /// Recorded when the metric figure is worked out, so re-spelling it in
+  /// another system is a formatting job rather than a second guess at whether
+  /// this food measures by the cup or by the scale. `nil` when there was no
+  /// figure to work out at all.
+  var kind: Kind? = nil
+
+  enum Kind: Equatable, Sendable {
+    case weight
+    case volume
+  }
 }
 
 // MARK: - Numbers as cooks write them
@@ -672,7 +684,7 @@ enum MeasureConversion {
         let grams = amount * perUnit
         return ScaledMeasure(
           display: "", metric: gramsText(grams, approximate: false), grams: grams,
-          milliliters: nil, isApproximate: false)
+          milliliters: nil, isApproximate: false, kind: .weight)
       }
       if let perUnit = MeasureUnits.milliliters(per: unitWord) {
         let ml = amount * perUnit
@@ -680,7 +692,7 @@ enum MeasureConversion {
         if measuresAsVolume(name, density: density) {
           return ScaledMeasure(
             display: "", metric: millilitersText(ml, approximate: false), grams: ml * density,
-            milliliters: ml, isApproximate: false)
+            milliliters: ml, isApproximate: false, kind: .volume)
         }
         // A density is a rule of thumb about how tightly a thing packs into a
         // cup, so the gram figure it produces is approximate even though the
@@ -688,34 +700,34 @@ enum MeasureConversion {
         let grams = amount * perUnit * density
         return ScaledMeasure(
           display: "", metric: gramsText(grams, approximate: true), grams: grams,
-          milliliters: ml, isApproximate: true)
+          milliliters: ml, isApproximate: true, kind: .weight)
       }
       if let vague = MeasureUnits.vague(unitWord) {
         if let perUnit = vague.milliliters {
           let ml = amount * perUnit
           return ScaledMeasure(
             display: "", metric: millilitersText(ml, approximate: true), grams: nil,
-            milliliters: ml, isApproximate: true)
+            milliliters: ml, isApproximate: true, kind: .volume)
         }
         if let perUnit = vague.grams {
           let grams = amount * perUnit
           return ScaledMeasure(
             display: "", metric: gramsText(grams, approximate: true), grams: grams,
-            milliliters: nil, isApproximate: true)
+            milliliters: nil, isApproximate: true, kind: .weight)
         }
       }
       if let perPiece = TypicalWeight.grams(ofOne: unitWord, of: name) {
         let grams = amount * perPiece
         return ScaledMeasure(
           display: "", metric: gramsText(grams, approximate: true), grams: grams,
-          milliliters: nil, isApproximate: true)
+          milliliters: nil, isApproximate: true, kind: .weight)
       }
       // The unit word was the food itself: "2 onions", "3 eggs".
       if let perItem = TypicalWeight.grams(ofOne: unitWord) ?? TypicalWeight.grams(ofOne: name) {
         let grams = amount * perItem
         return ScaledMeasure(
           display: "", metric: gramsText(grams, approximate: true), grams: grams,
-          milliliters: nil, isApproximate: true)
+          milliliters: nil, isApproximate: true, kind: .weight)
       }
       return nil
     }
@@ -725,7 +737,7 @@ enum MeasureConversion {
     let grams = amount * perItem
     return ScaledMeasure(
       display: "", metric: gramsText(grams, approximate: true), grams: grams,
-      milliliters: nil, isApproximate: true)
+      milliliters: nil, isApproximate: true, kind: .weight)
   }
 
   /// Grams, rounded to what a kitchen scale can actually show and a cook
@@ -764,5 +776,108 @@ enum MeasureConversion {
     let tenths = (ml * 10).rounded() / 10
     guard tenths >= 0.1 else { return nil }
     return prefix + IngredientMeasure.amountText(tenths) + " ml"
+  }
+
+  // MARK: - Imperial
+
+  /// Ounces per gram and the rest, in one place so the two directions cannot
+  /// drift. These are the same figures `MeasureUnits` reads on the way in.
+  static let gramsPerOunce = 28.3495
+  static let gramsPerPound = 453.592
+  static let millilitersPerCup = 240.0
+  static let millilitersPerTablespoon = 14.7868
+  static let millilitersPerTeaspoon = 4.92892
+  static let millilitersPerFluidOunce = 29.5735
+
+  /// The amount snapped to something a kitchen can actually measure.
+  ///
+  /// Imperial measuring is done in eighths: cup sets run 1/8 through 1, and a
+  /// scale marked in ounces is read to the quarter. Converting from metric
+  /// lands on figures like 1.0417 cups, which `NumberText.pretty` correctly
+  /// refuses to call one cup — its tolerance is proportional and 1.0417 misses
+  /// by a hair — and then prints as "1.0 cups". A cook does not own a 1.0417
+  /// measure, so the figure is snapped first and spelled after.
+  ///
+  /// Only for the imperial spellings. The metric figures are read off a scale
+  /// and stay exact.
+  static func kitchenEighths(_ value: Double) -> Double {
+    guard value.isFinite, value > 0 else { return value }
+    // Above ten of anything an eighth is below what anyone measures.
+    guard value < 10 else { return value.rounded() }
+    return (value * 8).rounded() / 8
+  }
+
+  /// Ounces, and pounds once there are enough of them.
+  ///
+  /// Amounts go through `NumberText.pretty` rather than `amountText`, because
+  /// a kitchen scale marked in ounces is read in halves and quarters — "1½ lb"
+  /// is how a cook writes it and "1.5 lb" is not.
+  static func ouncesText(_ grams: Double, approximate: Bool) -> String? {
+    guard grams.isFinite, grams > 0 else { return nil }
+    let prefix = approximate ? "about " : ""
+    let ounces = grams / gramsPerOunce
+    // A pound is where ounces stop being the readable unit. Below a quarter
+    // ounce there is no useful imperial figure at all — that is a pinch, and
+    // "0.05 oz" is worse than saying nothing.
+    if ounces >= 16 {
+      let pounds = kitchenEighths(ounces / 16)
+      return prefix + NumberText.pretty(pounds) + " lb"
+    }
+    guard ounces >= 0.25 else { return nil }
+    return prefix + NumberText.pretty(kitchenEighths(ounces)) + " oz"
+  }
+
+  /// Cups, spoons and fluid ounces, whichever the amount is actually read in.
+  ///
+  /// The ladder is how a recipe is written rather than how the arithmetic
+  /// falls out: under a tablespoon a cook measures in teaspoons, under a
+  /// quarter cup in tablespoons, and above that in cups. Fluid ounces only
+  /// appear past a quart, where a cup count stops being countable.
+  static func cupsText(_ ml: Double, approximate: Bool) -> String? {
+    guard ml.isFinite, ml > 0 else { return nil }
+    let prefix = approximate ? "about " : ""
+    if ml >= millilitersPerCup * 4 {
+      let quarts = kitchenEighths(ml / (millilitersPerCup * 4))
+      return prefix + NumberText.pretty(quarts) + (quarts == 1 ? " quart" : " quarts")
+    }
+    if ml >= millilitersPerCup / 4 {
+      // Snapped before the plural is chosen, or 250 ml comes out as "1.0417
+      // cups" — printed as "1.0 cups", and plural for a single cup.
+      let cups = kitchenEighths(ml / millilitersPerCup)
+      return prefix + NumberText.pretty(cups) + (cups == 1 ? " cup" : " cups")
+    }
+    if ml >= millilitersPerTablespoon {
+      return prefix + NumberText.pretty(kitchenEighths(ml / millilitersPerTablespoon)) + " tbsp"
+    }
+    let spoons = kitchenEighths(ml / millilitersPerTeaspoon)
+    guard spoons >= 0.25 else { return nil }
+    return prefix + NumberText.pretty(spoons) + " tsp"
+  }
+
+  /// The same amount, spelled in whichever system the user asked for.
+  ///
+  /// Returns nil when there is nothing honest to say — no figure was worked
+  /// out, or the amount is too small to have an imperial spelling. A nil here
+  /// means the screen shows the recipe's own words and nothing else, which is
+  /// the right answer for "a pinch".
+  static func text(for measure: ScaledMeasure, system: MeasureSystem) -> String? {
+    switch system {
+    case .asWritten, .metric:
+      return measure.metric
+    case .imperial:
+      // Volume stays volume and weight stays weight. Deciding again here
+      // would let a cup of flour come back as ounces on one screen and cups
+      // on another, from the same figure.
+      if measure.kind == .volume, let ml = measure.milliliters {
+        return cupsText(ml, approximate: measure.isApproximate)
+      }
+      if let grams = measure.grams {
+        return ouncesText(grams, approximate: measure.isApproximate)
+      }
+      if let ml = measure.milliliters {
+        return cupsText(ml, approximate: measure.isApproximate)
+      }
+      return nil
+    }
   }
 }

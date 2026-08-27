@@ -75,7 +75,7 @@ struct BarcodeScannerView: View {
             ForEach(scanned) { item in
               HStack(spacing: 10) {
                 Image(systemName: "checkmark.circle.fill")
-                  .foregroundStyle(Theme.sage)
+                  .foregroundStyle(Theme.olive)
                   .font(.body)
                 VStack(alignment: .leading, spacing: 1) {
                   Text(item.displayName)
@@ -89,7 +89,7 @@ struct BarcodeScannerView: View {
                 if item.count > 1 {
                   Text("×\(item.count)")
                     .font(.subheadline.weight(.bold).monospacedDigit())
-                    .foregroundStyle(Theme.sage)
+                    .foregroundStyle(Theme.olive)
                 }
                 // Undo for a stray hit — the neighbouring product, or a ×3
                 // the user overshot. Without it the only recovery is Cancel
@@ -206,7 +206,7 @@ private struct ScanTopBar: View {
           .foregroundStyle(Theme.ink)
           .padding(.horizontal, 12)
           .padding(.vertical, 8)
-          .background(Theme.sage, in: Capsule())
+          .background(Theme.olive, in: Capsule())
           .accessibilityLabel("\(scannedCount) scanned")
       }
       Button(action: onToggleTorch) {
@@ -240,7 +240,7 @@ private struct ScanBottomBar: View {
       }
       WideButton(
         scannedCount == 0 ? "Done" : "Add \(scannedCount)",
-        tint: Theme.sage, foreground: Theme.ink, action: onDone
+        tint: Theme.olive, foreground: Theme.ink, action: onDone
       )
       .padding(.horizontal, 20)
       .accessibilityLabel(scannedCount == 0 ? "Done, nothing scanned" : "Done, \(scannedCount) items")
@@ -532,7 +532,7 @@ struct ScanAccessDeniedCard: View {
           .foregroundStyle(Theme.cream.opacity(0.8))
           .multilineTextAlignment(.center)
           .fixedSize(horizontal: false, vertical: true)
-        WideButton("Open Settings", tint: Theme.terracotta, action: onSettings)
+        WideButton("Open Settings", tint: Theme.olive, action: onSettings)
         TapTargetButton("Not now", tint: Theme.cream, action: onCancel)
       }
       .padding(28)

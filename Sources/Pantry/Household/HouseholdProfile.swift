@@ -93,6 +93,16 @@ final class HouseholdProfile {
     !allAllergens.isEmpty || !activeDiets.isEmpty
   }
 
+  /// The people somebody has actually typed a name for.
+  ///
+  /// The head count creates seats, so `members` now routinely holds rows that
+  /// are nobody. Every screen that names a person — the "which of you is this
+  /// phone" picker, row attribution — has to read this instead, or a household
+  /// of four that has never been named shows four rows all reading "Someone".
+  var namedMembers: [HouseholdMember] {
+    members.filter { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+  }
+
   /// Names of the people who react to `allergen`, for "— Sam is allergic" copy.
   func members(affectedBy allergen: Allergen) -> [String] {
     members.filter { $0.allergens.contains(allergen) }.map(\.displayName)
@@ -146,17 +156,50 @@ final class HouseholdProfile {
     }
   }
 
-  /// Grows `members` to `count` rows with blank people, so a household of
-  /// five always has five rows to put names on. Never shrinks: rows carry
-  /// allergy lists, and stepping a counter down must not delete one.
-  func ensureMemberCount(_ count: Int) {
-    while members.count < count {
-      members.append(HouseholdMember())
+  /// Makes the roster exactly `count` rows long, and reports whoever it had
+  /// to drop.
+  ///
+  /// It used to only ever grow, on the reasoning that a row carries an allergy
+  /// list and a counter must not delete one. That was the right instinct and
+  /// the wrong rule: the roster then drifted above the head count and stayed
+  /// there invisibly, so a household stepped from five back to two kept
+  /// screening recipes against five people's allergies while the screen that
+  /// would have shown them was hidden.
+  ///
+  /// So it shrinks too, and the caller is handed back what it is about to
+  /// lose. Blank seats go first and in silence — they are nobody. A seat with
+  /// a name or a restriction on it is returned rather than deleted quietly, so
+  /// the screen can ask before anything real disappears.
+  @discardableResult
+  func setMemberCount(_ count: Int) -> [HouseholdMember] {
+    let target = max(0, min(HouseholdProfile.maxMembers, count))
+    if members.count < target {
+      var next = members
+      while next.count < target { next.append(HouseholdMember()) }
+      members = next
+      return []
     }
+    guard members.count > target else { return [] }
+    // Blank seats are dropped from the end first, so a named person at the
+    // bottom of the list is not deleted to make room for an empty row above.
+    var kept = members
+    while kept.count > target, let index = kept.lastIndex(where: \.isBlank) {
+      kept.remove(at: index)
+    }
+    let removed = Array(kept.suffix(max(0, kept.count - target)))
+    if kept.count > target { kept.removeLast(kept.count - target) }
+    members = kept
+    return removed
   }
 
-  /// Wipes the profile back to first-launch state. Used by the debug switch
-  /// and by "Reset setup" in Settings.
+  /// The cap, and it is not arbitrary: the account endpoint rejects a profile
+  /// with more than twelve people (`MAX_PEOPLE` in server/worker/src/profile.js),
+  /// and a rejected push fails into `ProfileSync.lastError`, which no screen
+  /// reads. A thirteenth person would silently stop the backup.
+  static let maxMembers = 12
+
+  /// Wipes the profile back to first-launch state. Used by the debug switch in
+  /// `PantryApp`; Settings no longer offers it.
   func reset() {
     members = []
     diets = []

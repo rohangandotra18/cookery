@@ -40,6 +40,12 @@ final class ProfileSync {
     HouseholdProfile.shared.onProfileChanged = { [weak self] in
       self?.schedulePush()
     }
+    // The head count is pushed as its own field, and changing it used to reach
+    // the account only at the next launch: `householdSize` had no change hook
+    // at all, unlike the profile.
+    HouseholdSettings.shared.onHouseholdSizeChanged = { [weak self] in
+      self?.schedulePush()
+    }
     AccountStore.shared.onSignedIn = { [weak self] in
       Task { await self?.reconcile() }
     }
@@ -56,7 +62,12 @@ final class ProfileSync {
       "GET", "/v2/me/profile", token: token, as: WireProfile.self)
     else { return }
 
-    let localIsBlank = !profile.setupCompleted && profile.members.isEmpty && profile.diets.isEmpty
+    // Blank seats do not count as local data. The head count creates them, so
+    // a fresh install where somebody merely opened Settings > People has a
+    // non-empty `members` and nothing in it — and testing `members.isEmpty`
+    // would permanently refuse to restore that account's saved family.
+    let localIsBlank =
+      !profile.setupCompleted && profile.members.allSatisfy(\.isBlank) && profile.diets.isEmpty
     if let size = remote.householdSize, localIsBlank {
       // A fresh install signing in to an account that has a saved family:
       // adopt it, and skip the setup wizard asking questions the account
@@ -72,6 +83,10 @@ final class ProfileSync {
       }
       profile.diets = remote.diets.compactMap(Diet.init(rawValue:))
       profile.setupCompleted = true
+      // The account stores the count and the roster as two independent fields
+      // and never checks they agree — so re-apply the invariant here rather
+      // than adopting somebody else's drift.
+      profile.setMemberCount(settings.householdSize)
     } else {
       // This device has the story; make the account match it.
       await push()

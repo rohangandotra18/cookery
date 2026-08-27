@@ -189,7 +189,7 @@ struct RootView: View {
         SettingsView()
       }
     }
-    .tint(Theme.terracotta)
+    .tint(Theme.olive)
     .onAppear {
       if DebugLaunch.resetProfile { HouseholdProfile.shared.reset() }
       if let initial = DebugLaunch.initialTab { tab = initial }
