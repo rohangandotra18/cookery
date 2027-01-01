@@ -5,9 +5,11 @@ An iOS app that photographs your shelves, keeps a pantry, and cooks from what yo
 Scanning is **server-side**, and it works by **reading the label rather than guessing the product**. A photo goes to Cookery's own Cloudflare Worker, a vision model reads the words printed on each package, and those words are matched against a grocery database of real products — brands, sizes and barcodes — to name them. "Read `HORIZON ORGANIC / Organic Whole Milk / 1 GAL`" is a thing a vision model does well; "this is whole milk, filed under dairy" is a thing it does adequately, inconsistently, and with a different vocabulary every run. Moving the naming from the model's judgement to a database lookup is what makes the same jar photographed twice land on the same pantry row.
 
 ```bash
-curl -X POST -H 'Content-Type: image/jpeg' --data-binary @shelf.jpg \
-  https://cookery-recipes.ceo-0ee.workers.dev/scan?mode=shelf
+curl -X POST -H 'Content-Type: image/jpeg' -H "Authorization: Bearer $SESSION_TOKEN" \
+  --data-binary @shelf.jpg "https://<your-worker>.workers.dev/scan?mode=shelf"
 ```
+
+Photo and receipt scans need a signed-in account and are limited per day: 40 for each account and 300 in total. Change the limits with `MAX_SCANS_PER_DAY` and `MAX_SCANS_PER_DAY_TOTAL` in [`server/worker/src/scan.js`](server/worker/src/scan.js).
 
 Barcodes are still read on the phone, deliberately: a symbology that passes its own check digit is exact, instant and works with no signal.
 

@@ -46,7 +46,7 @@ with whatever the code happens to do.
 
 | Name | Needed for |
 | --- | --- |
-| `SEED_TOKEN` | `/seed`, `/scan/probe`, `/taste/recompute`. Fails closed: unset means refused, not open. |
+| `SEED_TOKEN` | `/seed`, `/scan/probe`, `/scan/health`, `/taste/recompute`. Fails closed: unset means refused, not open. |
 | `APPLE_BUNDLE_IDS` | Sign in with Apple. Defaults to `com.aptoswasthy.cookery`. |
 | `GOOGLE_CLIENT_IDS` | Sign in with Google. Unset means the app hides the button. |
 | `RESEND_API_KEY` or `MAILCHANNELS_DOMAIN` | Sending confirmation and reset mail. Unset means log-only, and the token comes back in the API response so a local run works. |

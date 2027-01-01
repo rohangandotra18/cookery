@@ -18,7 +18,7 @@
  *                                           scripts/receipt_bench.py) and POSTs JSON { lines: ["GV WHL MLK GAL 3.48", …] }.
  *                                           A text model expands the abbreviations; the photo body still works as the
  *                                           fallback for a client with no readable OCR result.
- *   GET  /scan/health                    -> which vision models this deployment can reach
+ *   GET  /scan/health  (X-Seed-Token)    -> which vision models this deployment can reach
  *   GET  /image?name=<grocery name>      -> { url } product photo, white background
  *   GET  /image?names=a,b,c              -> { images: { a: url, b: url } }
  *
@@ -962,6 +962,40 @@ export async function resolveAgainstCatalogue(env, items) {
   return items;
 }
 
+/** Model-backed scans one account may run in a UTC day. */
+export const MAX_SCANS_PER_DAY = 40;
+/** The same, across every account: signing up is free, so one cap is not enough. */
+export const MAX_SCANS_PER_DAY_TOTAL = 300;
+/** The `scan_daily.user_id` that holds the total. Real ids are never "*". */
+const EVERYONE = "*";
+
+/**
+ * Counts one scan against today's limits. Returns a 429 to send, or null.
+ *
+ * Each count is a single upsert, so two scans arriving together cannot both
+ * take the last place. The account is checked first: somebody already over
+ * their own limit must not use up everyone else's.
+ */
+async function claimScan(env, userId) {
+  const day = new Date().toISOString().slice(0, 10);
+  const claim = async (id) => {
+    const row = await env.DB.prepare(
+      `INSERT INTO scan_daily (user_id, day, count) VALUES (?, ?, 1)
+       ON CONFLICT(user_id, day) DO UPDATE SET count = count + 1
+       RETURNING count`,
+    ).bind(id, day).first();
+    return row.count;
+  };
+  const refusal = (message) => ({ status: 429, body: { error: "scan_limit", message } });
+  if ((await claim(userId)) > MAX_SCANS_PER_DAY) {
+    return refusal("That's all the scans for today. You can still add items by hand.");
+  }
+  if ((await claim(EVERYONE)) > MAX_SCANS_PER_DAY_TOTAL) {
+    return refusal("The scanner is at its limit for today. You can still add items by hand.");
+  }
+  return null;
+}
+
 /**
  * A scan.
  *
@@ -999,7 +1033,8 @@ export async function handleScan(request, env, { viewer = null } = {}) {
   // app binary — the same reason /seed is gated — so an ungated model call is
   // anybody's to spend, and when they are gone every real scan answers
   // `vision_unavailable`. The `read` path costs nothing and stays open.
-  if (viewer && !read.length && !(await viewer())) {
+  const user = viewer && !read.length ? await viewer() : null;
+  if (viewer && !read.length && !user) {
     return {
       status: 401,
       body: { error: "sign_in_required", message: "Sign in to Cookery to scan." },
@@ -1012,6 +1047,12 @@ export async function handleScan(request, env, { viewer = null } = {}) {
     if (bytes.length > MAX_IMAGE_BYTES) {
       return { status: 413, body: { error: "image_too_large", bytes: bytes.length, limit: MAX_IMAGE_BYTES } };
     }
+  }
+
+  // Counted last, so a scan refused above never uses up somebody's allowance.
+  if (user) {
+    const refused = await claimScan(env, user.id);
+    if (refused) return refused;
   }
 
   const store = url.searchParams.get("store") || body.store || "";

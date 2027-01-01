@@ -20,7 +20,10 @@ import {
   attachSizeOptions,
   receiptLinesPrompt,
 } from "../src/scan.js";
+import { MAX_SCANS_PER_DAY, MAX_SCANS_PER_DAY_TOTAL } from "../src/scan.js";
+import worker from "../src/index.js";
 import { resolveStoreChain } from "../src/sizes.js";
+import { freshDB } from "./d1.mjs";
 
 test("plain JSON array", () => {
   const items = parseItems('[{"labelText":"Organic Whole Milk","brand":"Horizon","quantity":2,"unit":"carton","confidence":0.92}]');
@@ -537,7 +540,7 @@ test("a signed-out photo scan is refused before any model runs", async () => {
 });
 
 test("a signed-in photo scan is let through", async () => {
-  const env = { AI: { run: async () => ({ response: '{"items":[]}' }) } };
+  const env = { DB: freshDB(), AI: { run: async () => ({ response: '{"items":[]}' }) } };
   const result = await handleScan(readRequest({ image: "AAAA" }), env, {
     viewer: async () => ({ id: "u_1" }),
   });
@@ -554,4 +557,62 @@ test("a phone-read shelf still scans signed out", async () => {
   );
   assert.equal(result.status, 200);
   assert.equal(result.body.items[0].labelText, "Barilla Penne");
+});
+
+// --- daily limits ------------------------------------------------------
+
+function limitedEnv() {
+  const calls = [];
+  const env = {
+    DB: freshDB(),
+    AI: { run: async (model) => { calls.push(model); return { response: '{"items":[]}' }; } },
+  };
+  const scan = (id, body = { image: "AAAA" }) =>
+    handleScan(readRequest(body), env, { viewer: async () => ({ id }) });
+  const setCount = (id, count) =>
+    env.DB.prepare("INSERT OR REPLACE INTO scan_daily (user_id, day, count) VALUES (?, ?, ?)")
+      .bind(id, new Date().toISOString().slice(0, 10), count).run();
+  const getCount = async (id) =>
+    (await env.DB.prepare("SELECT count FROM scan_daily WHERE user_id = ?").bind(id).first())?.count ?? 0;
+  return { env, calls, scan, setCount, getCount };
+}
+
+test("an account's last scan of the day runs and the next is refused before any model", async () => {
+  const t = limitedEnv();
+  await t.setCount("u_1", MAX_SCANS_PER_DAY - 1);
+  assert.equal((await t.scan("u_1")).status, 200);
+  const before = t.calls.length;
+  const total = await t.getCount("*");
+  const refused = await t.scan("u_1");
+  assert.equal(refused.status, 429);
+  assert.equal(refused.body.error, "scan_limit");
+  assert.ok(refused.body.message);
+  assert.equal(t.calls.length, before);
+  assert.equal(await t.getCount("*"), total, "a refused account must not use up the shared total");
+  assert.equal((await t.scan("u_2")).status, 200, "other accounts are unaffected");
+});
+
+test("the total across accounts is limited too", async () => {
+  const t = limitedEnv();
+  await t.setCount("*", MAX_SCANS_PER_DAY_TOTAL);
+  assert.equal((await t.scan("u_new")).status, 429);
+  assert.equal(t.calls.length, 0);
+});
+
+test("yesterday's scans do not count, and neither do invalid or phone-read ones", async () => {
+  const t = limitedEnv();
+  await t.env.DB.prepare("INSERT INTO scan_daily (user_id, day, count) VALUES ('u_1', '2020-01-01', 9999)").run();
+  assert.equal((await t.scan("u_1")).status, 200);
+  await t.scan("u_3", {});
+  await t.scan("u_3", { read: [{ labelText: "Barilla Penne" }] });
+  assert.equal(await t.getCount("u_3"), 0);
+});
+
+test("the model health check needs the operator's token", async () => {
+  const t = limitedEnv();
+  const env = { ...t.env, SEED_TOKEN: "secret" };
+  const get = (headers) => worker.fetch(new Request("https://worker.test/scan/health", { headers }), env);
+  assert.equal((await get({})).status, 401);
+  assert.equal(t.calls.length, 0);
+  assert.equal((await get({ "X-Seed-Token": "secret" })).status, 200);
 });

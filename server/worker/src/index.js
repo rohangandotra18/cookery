@@ -957,6 +957,8 @@ export default {
       }
 
       if (path === "/scan/health") {
+        // Each check runs every vision model, so it is the operator's only.
+        if (!authorized(request, env)) return jsonResponse({ error: "unauthorized" }, 401);
         const result = await handleScanHealth(env);
         return jsonResponse(result.body, result.status);
       }

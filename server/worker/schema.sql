@@ -575,3 +575,16 @@ CREATE TABLE IF NOT EXISTS user_people (
   position INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (user_id, id)
 );
+
+-- =====================================================================
+-- 10. SCAN LIMITS
+-- =====================================================================
+
+-- Model-backed scans per account per UTC day; see claimScan in src/scan.js.
+-- The row with user_id "*" is the total across all accounts.
+CREATE TABLE IF NOT EXISTS scan_daily (
+  user_id TEXT NOT NULL,
+  day TEXT NOT NULL,
+  count INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, day)
+);
